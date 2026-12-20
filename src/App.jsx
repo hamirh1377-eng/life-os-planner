@@ -43,6 +43,7 @@ import {
   Receipt,
   Layers,
 } from 'lucide-react';
+import CloudSync from './CloudSync';
 
 const DAYS_OF_WEEK = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
 const JALALI_MONTHS = [
@@ -1265,7 +1266,8 @@ export default function App() {
             <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{formatPersianDate(selectedDateKey)}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={toggleNotifications} className={`lg:hidden p-2.5 rounded-xl border ${notifEnabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : dark ? 'border-slate-700 bg-slate-900 text-slate-400' : 'border-slate-200 bg-white text-slate-600'}`}>
+<CloudSync dark="{dark}"/>
+<button onClick={toggleNotifications} className={`lg:hidden p-2.5 rounded-xl border ${notifEnabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : dark ? 'border-slate-700 bg-slate-900 text-slate-400' : 'border-slate-200 bg-white text-slate-600'}`}>
               {notifEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
             </button>
             <button onClick={() => setDark(!dark)} className={`lg:hidden p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400' : 'border-slate-200 bg-white text-slate-700'}`}>
