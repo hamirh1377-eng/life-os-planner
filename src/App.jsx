@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { initNotifications, syncAllNotifications } from './notifications';
 import {
   LayoutDashboard,
   CalendarDays,
