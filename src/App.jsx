@@ -45,8 +45,10 @@ import {
   Layers,
   Image as ImageIcon,
   Share2,
+  Users,
 } from 'lucide-react';
 import CloudSync from './CloudSync';
+import Together from './Together';
 
 const DAYS_OF_WEEK = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
 const JALALI_MONTHS = [
@@ -943,6 +945,7 @@ export default function App() {
     { id: 'finance', label: 'مالی', icon: Wallet },
     { id: 'reports', label: 'گزارش', icon: BarChart3 },
     { id: 'goals', label: 'اهداف', icon: Target },
+    { id: 'together', label: 'با هم', icon: Users },
   ];
 
   const cardCls = dark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200/80 text-slate-900 shadow-sm';
@@ -1527,6 +1530,8 @@ export default function App() {
               </section>
             </div>
           )}
+
+          {activeTab === 'together' && <Together dark={dark} />}
         </div>
       </main>
 
@@ -1535,7 +1540,7 @@ export default function App() {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
-            <button key={item.id} onClick={() => setActiveTab(item.id)} className={`relative flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition ${active ? (dark ? 'text-indigo-400' : 'text-slate-900') : dark ? 'text-slate-500' : 'text-slate-400'}`}>
+            <button key={item.id} onClick={() => setActiveTab(item.id)} className={`relative flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition ${active ? (dark ? 'text-indigo-400' : 'text-slate-900') : dark ? 'text-slate-500' : 'text-slate-400'}`}>
               <Icon className={`w-5 h-5 ${active ? 'scale-110' : ''} transition-transform`} />
               <span className="text-[10px] font-bold">{item.label}</span>
             </button>
