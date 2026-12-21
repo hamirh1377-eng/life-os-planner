@@ -36,6 +36,7 @@ jobs:
       - name: Build & Sign Release APK
         working-directory: android
         run: |
+          chmod +x gradlew
           ./gradlew assembleRelease \
             -Pandroid.injected.signing.store.file=app/zurvan-release.jks \
             -Pandroid.injected.signing.store.password="${{ secrets.KEYSTORE_PASSWORD }}" \
