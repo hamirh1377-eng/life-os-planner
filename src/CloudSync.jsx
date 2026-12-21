@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, CloudOff, LogOut, RefreshCw, X, CheckCircle2 } from 'lucide-react';
+import {
+  Cloud,
+  CloudOff,
+  LogOut,
+  RefreshCw,
+  X,
+  CheckCircle2,
+  ShieldCheck,
+  Trash2,
+  AlertTriangle,
+} from 'lucide-react';
 import { supabase } from './supabaseClient';
 
 const DATA_KEYS = [
@@ -16,6 +26,8 @@ const DATA_KEYS = [
   'lifeos_public_v1_challenges',
   'lifeos_public_v1_fixed_bills',
   'lifeos_public_v1_budgets',
+  'lifeos_public_v1_reminders',
+  'lifeos_public_v1_note_images',
 ];
 
 function collectLocalData() {
@@ -44,12 +56,24 @@ function applyRemoteData(data) {
   });
 }
 
+function clearLocalData() {
+  DATA_KEYS.forEach((key) => {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+  });
+}
+
 export default function CloudSync({ dark }) {
   const [user, setUser] = useState(null);
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState('main'); // main | privacy | deleteConfirm
   const [mode, setMode] = useState('login'); // login | signup
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [syncStatus, setSyncStatus] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -111,6 +135,10 @@ export default function CloudSync({ dark }) {
 
   const handleAuth = async (e) => {
     e.preventDefault();
+    if (mode === 'signup' && !acceptedTerms) {
+      setErrorMsg('لطفاً ابتدا شرایط استفاده و حریم خصوصی را بپذیرید.');
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     setSyncStatus('');
@@ -137,6 +165,33 @@ export default function CloudSync({ dark }) {
     await supabase.auth.signOut();
     setUser(null);
     setSyncStatus('');
+    setView('main');
+  };
+
+  const handleDeleteAccountData = async () => {
+    if (!user) return;
+    setLoading(true);
+    setErrorMsg('');
+    setSyncStatus('در حال پاک‌سازی کامل داده‌ها...');
+
+    // حذف ردیف کاربر از دیتابیس ابری
+    const { error } = await supabase.from('user_data').delete().eq('user_id', user.id);
+
+    if (error) {
+      setLoading(false);
+      setErrorMsg('خطا در حذف داده‌ها: ' + error.message);
+      setSyncStatus('');
+      return;
+    }
+
+    // پاک‌سازی کامل حافظه دستگاه و خروج از حساب
+    clearLocalData();
+    await supabase.auth.signOut();
+    setUser(null);
+    setLoading(false);
+    setView('main');
+    setOpen(false);
+    window.location.reload();
   };
 
   const inputCls = dark
@@ -145,80 +200,191 @@ export default function CloudSync({ dark }) {
 
   const modalContent = open ? (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" dir="rtl">
-      <div className={`w-full max-w-sm rounded-3xl border shadow-2xl p-5 space-y-4 ${dark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
+      <div className={`w-full max-w-sm rounded-3xl border shadow-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto ${dark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-base flex items-center gap-2">
-            <Cloud className="w-5 h-5 text-indigo-500" /> همگام‌سازی ابری
+            {view === 'privacy' ? (
+              <>
+                <ShieldCheck className="w-5 h-5 text-emerald-500" /> حریم خصوصی و قوانین
+              </>
+            ) : view === 'deleteConfirm' ? (
+              <>
+                <AlertTriangle className="w-5 h-5 text-rose-500" /> حذف کامل حساب و داده‌ها
+              </>
+            ) : (
+              <>
+                <Cloud className="w-5 h-5 text-indigo-500" /> همگام‌سازی ابری
+              </>
+            )}
           </h3>
-          <button onClick={() => setOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-500/10">
+          <button onClick={() => { setOpen(false); setView('main'); }} className="p-1.5 rounded-xl hover:bg-slate-500/10">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {!user ? (
-          <form onSubmit={handleAuth} className="space-y-3">
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => { setMode('login'); setErrorMsg(''); setSyncStatus(''); }}
-                className={`py-2 rounded-xl text-xs font-bold border ${mode === 'login' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
-              >
-                ورود
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode('signup'); setErrorMsg(''); setSyncStatus(''); }}
-                className={`py-2 rounded-xl text-xs font-bold border ${mode === 'signup' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
-              >
-                ساخت حساب
-              </button>
+        {/* ===== صفحه حریم خصوصی و قوانین (الزام کافه‌بازار) ===== */}
+        {view === 'privacy' && (
+          <div className="space-y-3 text-xs leading-relaxed">
+            <div className={`p-3.5 rounded-2xl border space-y-2 ${dark ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+              <p className="font-bold text-emerald-500">۱. چه اطلاعاتی ذخیره می‌شود؟</p>
+              <p>ایمیل حساب کاربری، روتین‌ها، کارها، یادداشت‌ها، عکس‌های پیوست‌شده و اطلاعات مالی که خودتان ثبت می‌کنید، صرفاً برای همگام‌سازی شخصی بین دستگاه‌های شما ذخیره می‌شوند.</p>
+
+              <p className="font-bold text-emerald-500 pt-1">۲. عدم اشتراک‌گذاری با شخص ثالث</p>
+              <p>هیچ‌یک از اطلاعات شما به شرکت‌های تبلیغاتی یا شخص ثالث فروخته یا ارسال نمی‌شود.</p>
+
+              <p className="font-bold text-amber-500 pt-1">۳. سلب مسئولیت بخش داروها و مکمل‌ها</p>
+              <p>بخش «داروها و مکمل‌ها» صرفاً یک ابزار یادآوری و برنامه‌ریزی شخصی است و به هیچ وجه جایگزین مشاوره، تشخیص یا تجویز پزشک نیست.</p>
+
+              <p className="font-bold text-rose-500 pt-1">۴. حق حذف حساب و داده‌ها</p>
+              <p>شما در هر زمان می‌توانید از همین پنجره، کل داده‌های ذخیره‌شده روی سرور و دستگاه خود را به‌صورت دائمی حذف کنید.</p>
             </div>
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ایمیل" className={inputCls} dir="ltr" />
-            <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="رمز عبور (حداقل ۶ کاراکتر)" className={inputCls} dir="ltr" />
-            {errorMsg && <p className="text-xs text-rose-500 font-bold">{errorMsg}</p>}
-            {syncStatus && <p className="text-xs text-emerald-500 font-bold">{syncStatus}</p>}
-            <button disabled={loading} type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition disabled:opacity-50">
-              {loading ? 'لطفاً صبر کنید...' : mode === 'login' ? 'ورود به حساب' : 'ثبت‌نام'}
+            <button
+              onClick={() => setView('main')}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+            >
+              متوجه شدم / بازگشت
             </button>
-          </form>
-        ) : (
-          <div className="space-y-3">
-            <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 ${dark ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-              <span className="truncate font-bold" dir="ltr">{user.email}</span>
+          </div>
+        )}
+
+        {/* ===== تأیید دومرحله‌ای حذف حساب ===== */}
+        {view === 'deleteConfirm' && (
+          <div className="space-y-3 text-xs leading-relaxed">
+            <div className={`p-3.5 rounded-2xl border ${dark ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' : 'bg-rose-50 border-rose-200 text-rose-900'}`}>
+              آیا مطمئن هستید؟ با تأیید این گزینه، تمام اطلاعات شما روی سرور ابری و حافظه این دستگاه برای همیشه پاک می‌شود و قابل بازیابی نیست.
             </div>
-
             {errorMsg && <p className="text-xs text-rose-500 font-bold">{errorMsg}</p>}
-            {syncStatus && <p className="text-xs text-emerald-500 font-bold">{syncStatus}</p>}
-
             <div className="grid grid-cols-2 gap-2">
               <button
                 disabled={loading}
-                onClick={() => uploadToCloud()}
-                className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                onClick={() => setView('main')}
+                className={`py-2.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700' : 'border-slate-200'}`}
               >
-                <Cloud className="w-4 h-4" /> ارسال به ابر
+                انصراف
               </button>
               <button
                 disabled={loading}
-                onClick={() => downloadFromCloud()}
-                className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                onClick={handleDeleteAccountData}
+                className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50"
               >
-                <RefreshCw className="w-4 h-4" /> دریافت از ابر
+                {loading ? 'در حال حذف...' : 'بله، همه را حذف کن'}
               </button>
             </div>
-
-            <p className={`text-[11px] leading-relaxed ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
-              روی دستگاهی که اطلاعاتتان روی آن است بزنید <strong>«ارسال به ابر»</strong>. سپس روی دستگاه دیگر (مثلاً گوشی) وارد شوید و بزنید <strong>«دریافت از ابر»</strong>.
-            </p>
-
-            <button
-              onClick={handleLogout}
-              className={`w-full py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 text-rose-500 ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
-            >
-              <LogOut className="w-4 h-4" /> خروج از حساب
-            </button>
           </div>
+        )}
+
+        {/* ===== صفحه اصلی ورود / همگام‌سازی ===== */}
+        {view === 'main' && (
+          <>
+            {!user ? (
+              <form onSubmit={handleAuth} className="space-y-3">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => { setMode('login'); setErrorMsg(''); setSyncStatus(''); }}
+                    className={`py-2 rounded-xl text-xs font-bold border ${mode === 'login' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
+                  >
+                    ورود
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setMode('signup'); setErrorMsg(''); setSyncStatus(''); }}
+                    className={`py-2 rounded-xl text-xs font-bold border ${mode === 'signup' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
+                  >
+                    ساخت حساب
+                  </button>
+                </div>
+                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ایمیل" className={inputCls} dir="ltr" />
+                <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="رمز عبور (حداقل ۶ کاراکتر)" className={inputCls} dir="ltr" />
+
+                {mode === 'signup' && (
+                  <label className="flex items-start gap-2 text-[11px] leading-relaxed cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => setAcceptedTerms(e.target.checked)}
+                      className="mt-1"
+                    />
+                    <span>
+                      <button
+                        type="button"
+                        onClick={() => setView('privacy')}
+                        className="text-indigo-500 font-bold underline"
+                      >
+                        شرایط استفاده و حریم خصوصی
+                      </button>{' '}
+                      را مطالعه کرده و می‌پذیرم.
+                    </span>
+                  </label>
+                )}
+
+                {errorMsg && <p className="text-xs text-rose-500 font-bold">{errorMsg}</p>}
+                {syncStatus && <p className="text-xs text-emerald-500 font-bold">{syncStatus}</p>}
+                <button disabled={loading} type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition disabled:opacity-50">
+                  {loading ? 'لطفاً صبر کنید...' : mode === 'login' ? 'ورود به حساب' : 'ثبت‌نام'}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-3">
+                <div className={`p-3 rounded-2xl border text-xs flex items-center gap-2 ${dark ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="truncate font-bold" dir="ltr">{user.email}</span>
+                </div>
+
+                {errorMsg && <p className="text-xs text-rose-500 font-bold">{errorMsg}</p>}
+                {syncStatus && <p className="text-xs text-emerald-500 font-bold">{syncStatus}</p>}
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    disabled={loading}
+                    onClick={() => uploadToCloud()}
+                    className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Cloud className="w-4 h-4" /> ارسال به ابر
+                  </button>
+                  <button
+                    disabled={loading}
+                    onClick={() => downloadFromCloud()}
+                    className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw className="w-4 h-4" /> دریافت از ابر
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    onClick={() => setView('privacy')}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> حریم خصوصی
+                  </button>
+                  <button
+                    onClick={handleLogout}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 text-amber-500 ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
+                  >
+                    <LogOut className="w-3.5 h-3.5" /> خروج از حساب
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => setView('deleteConfirm')}
+                  className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 text-rose-500 ${dark ? 'border-rose-500/30 hover:bg-rose-500/10' : 'border-rose-200 hover:bg-rose-50'}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> حذف حساب کاربری و پاک‌سازی داده‌ها
+                </button>
+              </div>
+            )}
+
+            {!user && (
+              <button
+                type="button"
+                onClick={() => setView('privacy')}
+                className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 ${dark ? 'border-slate-700 text-slate-400 hover:bg-slate-800' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> مطالعه حریم خصوصی و قوانین استفاده
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -227,7 +393,7 @@ export default function CloudSync({ dark }) {
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        onClick={() => { setOpen(true); setView('main'); }}
         className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition ${
           user
             ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-500'
@@ -235,7 +401,7 @@ export default function CloudSync({ dark }) {
             ? 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
         }`}
-        title="همگام‌سازی ابری"
+        title="همگام‌سازی ابری و حریم خصوصی"
       >
         {user ? <Cloud className="w-4 h-4" /> : <CloudOff className="w-4 h-4" />}
         <span className="hidden sm:inline">{user ? 'متصل به ابر' : 'ورود / همگام‌سازی'}</span>
