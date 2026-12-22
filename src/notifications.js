@@ -1,6 +1,6 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 
-const CHANNEL_ID = 'lifeos_reminders';
+const CHANNEL_ID = 'zurvan_reminders';
 
 // بررسی و ایجاد کانال نوتیفیکیشن صوتی با اولویت بالا در اندروید
 export async function initNotifications() {
@@ -12,15 +12,15 @@ export async function initNotifications() {
 
     await LocalNotifications.createChannel({
       id: CHANNEL_ID,
-      name: 'یادآورهای Life OS',
-      description: 'اعلان‌های صوتی برای داروها، روتین‌ها و یادآورهای روزانه',
+      name: 'یادآورهای زروان',
+      description: 'اعلان‌های دقیق و صوتی برای داروها، روتین‌ها و یادآورهای روزانه',
       importance: 5, // بیشترین اولویت (نمایش بالای صفحه + صدا)
       visibility: 1, // نمایش در صفحه قفل
       sound: 'default',
       vibration: true,
     });
   } catch {
-    // در مرورگر وب (خارج از APK) این بخش بدون خطا نادیده گرفته می‌شود
+    // در مرورگر وب (خارج از APK) بدون خطا نادیده گرفته می‌شود
   }
 }
 
@@ -34,7 +34,7 @@ function toNotificationId(rawId) {
   return Math.abs(hash) || 1;
 }
 
-// زمان‌بندی یک یادآور تکی یا روزانه
+// زمان‌بندی دقیق یک یادآور تکی یا روزانه
 // timeStr به فرمت "HH:MM" مثلاً "08:30"
 export async function scheduleReminderNotification({
   id,
@@ -42,26 +42,35 @@ export async function scheduleReminderNotification({
   body,
   timeStr,
   daily = true,
+  enabled = true,
 }) {
   try {
-    if (!timeStr || !timeStr.includes(':')) return;
-    const [hourStr, minuteStr] = timeStr.split(':');
-    const hour = parseInt(hourStr, 10);
-    const minute = parseInt(minuteStr, 10);
-    if (Number.isNaN(hour) || Number.isNaN(minute)) return;
-
     const numericId = toNotificationId(id);
 
     // ابتدا اعلان قبلی با همین شناسه را پاک می‌کنیم تا تکراری نشود
     await LocalNotifications.cancel({ notifications: [{ id: numericId }] });
 
+    // اگر خاموش بود یا ساعت معتبر نداشت، فقط لغو شود
+    if (!enabled || !timeStr || !timeStr.includes(':')) return;
+
+    const [hourStr, minuteStr] = timeStr.split(':');
+    const hour = parseInt(hourStr, 10);
+    const minute = parseInt(minuteStr, 10);
+    if (Number.isNaN(hour) || Number.isNaN(minute)) return;
+
     const schedule = daily
-      ? { on: { hour, minute }, repeats: true, allowWhileIdle: true }
+      ? {
+          on: { hour, minute, second: 0 },
+          repeats: true,
+          allowWhileIdle: true,
+        }
       : {
           at: (() => {
             const d = new Date();
             d.setHours(hour, minute, 0, 0);
-            if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+            if (d.getTime() <= Date.now()) {
+              d.setDate(d.getDate() + 1);
+            }
             return d;
           })(),
           allowWhileIdle: true,
@@ -71,7 +80,7 @@ export async function scheduleReminderNotification({
       notifications: [
         {
           id: numericId,
-          title: title || 'یادآور Life OS',
+          title: title || 'یادآور زروان',
           body: body || 'زمان انجام برنامه یا مصرف دارو رسیده است.',
           channelId: CHANNEL_ID,
           sound: 'default',
@@ -107,6 +116,7 @@ export async function syncAllNotifications(meds = [], reminders = []) {
           body: med.dosage ? `مقدار: ${med.dosage}` : 'زمان مصرف دارو رسیده است.',
           timeStr: med.time,
           daily: true,
+          enabled: med.enabled !== false,
         });
       }
     }
@@ -119,6 +129,7 @@ export async function syncAllNotifications(meds = [], reminders = []) {
           body: rem.note || 'زمان یادآور رسیده است.',
           timeStr: rem.time,
           daily: Boolean(rem.daily),
+          enabled: rem.enabled !== false,
         });
       }
     }
