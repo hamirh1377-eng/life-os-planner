@@ -33,10 +33,8 @@ import {
   ShoppingCart,
   Clock,
   PieChart,
-  Gift,
   Trophy,
   Flame,
-  ListChecks,
   GripVertical,
   ArrowUp,
   ArrowDown,
@@ -46,6 +44,7 @@ import {
   Image as ImageIcon,
   Share2,
   Users,
+  Menu,
 } from 'lucide-react';
 import CloudSync from './CloudSync';
 import Together from './Together';
@@ -85,6 +84,21 @@ const CHART_COLORS = [
   '#f43f5e', '#8b5cf6', '#14b8a6', '#ec4899',
 ];
 
+const DEFAULT_ROUTINE_CATEGORIES = [
+  { name: 'عمومی', color: '#6366f1' },
+  { name: 'آموزش', color: '#0ea5e9' },
+  { name: 'ورزش', color: '#10b981' },
+  { name: 'کار', color: '#f59e0b' },
+];
+
+const DEFAULT_FINANCE_CATEGORIES = [
+  { name: 'خوراک', color: '#f59e0b' },
+  { name: 'حمل‌ونقل', color: '#0ea5e9' },
+  { name: 'آموزش', color: '#8b5cf6' },
+  { name: 'حقوق', color: '#10b981' },
+  { name: 'متفرقه', color: '#6366f1' },
+];
+
 const STORAGE_KEYS = {
   meds: 'lifeos_public_v1_meds',
   routines: 'lifeos_public_v1_routines',
@@ -100,9 +114,10 @@ const STORAGE_KEYS = {
   challenges: 'lifeos_public_v1_challenges',
   fixedBills: 'lifeos_public_v1_fixed_bills',
   budgets: 'lifeos_public_v1_budgets',
-  // کلیدهای جدید فاز ۱
   reminders: 'lifeos_public_v1_reminders',
   noteImages: 'lifeos_public_v1_note_images',
+  routineCategories: 'zurvan_routine_categories',
+  financeCategories: 'zurvan_finance_categories',
 };
 
 const div = (a, b) => Math.floor(a / b);
@@ -377,14 +392,13 @@ function TimeAllocationDonut({ items, avgDailyHours, dark }) {
   );
 }
 
-// ===== تقویم ماهانه تعاملی بازطراحی‌شده (بدون اثر داروها روی درصد + دو کشو + دکمه +) =====
-function MonthlyJalaliCalendar({ routines, tasks, logs, notes, reminders, transactions = [], onQuickAdd, dark }) {
+// ===== تقویم ماهانه تعاملی (یک کشوی واحد: انجام‌شده‌ها، انجام‌نشده‌ها، یادداشت و عکس) =====
+function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, reminders, transactions = [], onQuickAdd, dark }) {
   const todayJ = useMemo(() => keyToJalali(getTodayKey()), []);
   const [viewJy, setViewJy] = useState(todayJ.jy);
   const [viewJm, setViewJm] = useState(todayJ.jm);
   const [activeDayKey, setActiveDayKey] = useState(getTodayKey());
-  const [doneOpen, setDoneOpen] = useState(false);
-  const [missedOpen, setMissedOpen] = useState(false);
+  const [dayDetailsOpen, setDayDetailsOpen] = useState(true);
 
   const monthDays = getJalaliMonthDays(viewJy, viewJm);
   const firstDayKey = jalaliToKey(viewJy, viewJm, 1);
@@ -425,8 +439,18 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, reminders, transa
       return false;
     });
 
-    return { doneItems, missedItems, score, note: notes[activeDayKey] || '', dayTrx, dayExpense, dayIncome, dayReminders };
-  }, [activeDayKey, routines, tasks, logs, notes, reminders, transactions]);
+    return {
+      doneItems,
+      missedItems,
+      score,
+      note: notes[activeDayKey] || '',
+      noteImg: noteImages?.[activeDayKey] || '',
+      dayTrx,
+      dayExpense,
+      dayIncome,
+      dayReminders,
+    };
+  }, [activeDayKey, routines, tasks, logs, notes, noteImages, reminders, transactions]);
 
   return (
     <div className="space-y-4">
@@ -447,7 +471,6 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, reminders, transa
           const dayName = getPersianDayName(parseDateKey(dKey));
           const dayR = routines.filter((r) => Array.isArray(r.days) && r.days.includes(dayName));
           const dayLog = logs[dKey] || { routines: {} };
-          // محاسبه درصد فقط بر اساس روتین‌های اصلی (داروها حذف شده‌اند)
           const rDone = dayR.filter((r) => dayLog.routines?.[r.id]).length;
           const pct = dayR.length > 0 ? Math.round((rDone / dayR.length) * 100) : 0;
           const isSelected = activeDayKey === dKey;
@@ -458,7 +481,7 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, reminders, transa
           else if (pct > 0) tone = 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300';
 
           return (
-            <button key={dKey} onClick={() => { setActiveDayKey(dKey); setDoneOpen(false); setMissedOpen(false); }} className={`h-11 rounded-xl border flex flex-col items-center justify-center transition ${tone} ${isSelected ? 'ring-2 ring-indigo-500 scale-105' : ''}`}>
+            <button key={dKey} onClick={() => { setActiveDayKey(dKey); setDayDetailsOpen(true); }} className={`h-11 rounded-xl border flex flex-col items-center justify-center transition ${tone} ${isSelected ? 'ring-2 ring-indigo-500 scale-105' : ''}`}>
               <span className="text-xs font-bold">{jd.toLocaleString('fa-IR')}</span>
               {pct > 0 && <span className="text-[9px] opacity-80">{pct.toLocaleString('fa-IR')}٪</span>}
             </button>
@@ -466,66 +489,74 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, reminders, transa
         })}
       </div>
 
-      {/* کارت مینیمال جزئیات روز با دو کشو و دکمه + */}
-      <div className={`p-4 rounded-2xl border space-y-3 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-extrabold text-indigo-500">{formatPersianDate(activeDayKey)}</p>
-            <p className={`text-[11px] mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>عملکرد اصلی روز: <strong className="text-emerald-500">{detail.score.toLocaleString('fa-IR')}٪</strong></p>
-          </div>
-          <button onClick={() => onQuickAdd(activeDayKey)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 transition">
+      {/* یک کشوی واحد برای هر تاریخ */}
+      <div className={`rounded-2xl border overflow-hidden ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
+        <div className="p-4 flex items-center justify-between gap-2">
+          <button type="button" onClick={() => setDayDetailsOpen((v) => !v)} className="flex-1 text-right flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-extrabold text-indigo-500">{formatPersianDate(activeDayKey)}</p>
+              <p className={`text-[11px] mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>عملکرد اصلی روز: <strong className="text-emerald-500">{detail.score.toLocaleString('fa-IR')}٪</strong></p>
+            </div>
+            <ChevronDown className={`w-4 h-4 transition-transform ${dayDetailsOpen ? 'rotate-180' : ''}`} />
+          </button>
+          <button onClick={() => onQuickAdd(activeDayKey)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 transition shrink-0">
             <Plus className="w-4 h-4" /> افزودن
           </button>
         </div>
 
-        {/* یادآورهای آن روز */}
-        {detail.dayReminders.length > 0 && (
-          <div className={`p-2.5 rounded-xl border text-xs flex flex-wrap gap-2 ${dark ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
-            {detail.dayReminders.map((rem) => (
-              <span key={rem.id} className="inline-flex items-center gap-1 font-bold">
-                <Bell className="w-3.5 h-3.5" /> {rem.title} {rem.time ? `(${rem.time})` : ''}
-              </span>
-            ))}
-          </div>
-        )}
+        {dayDetailsOpen && (
+          <div className={`px-4 pb-4 pt-3 border-t space-y-3 ${dark ? 'border-slate-700 bg-slate-900/40' : 'border-slate-200 bg-white'}`}>
+            {detail.dayReminders.length > 0 && (
+              <div className={`p-2.5 rounded-xl border text-xs flex flex-wrap gap-2 ${dark ? 'bg-amber-500/10 border-amber-500/30 text-amber-300' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                {detail.dayReminders.map((rem) => (
+                  <span key={rem.id} className="inline-flex items-center gap-1 font-bold">
+                    <Bell className="w-3.5 h-3.5" /> {rem.title} {rem.time ? `(${rem.time})` : ''}
+                  </span>
+                ))}
+              </div>
+            )}
 
-        {/* کشوی انجام‌شده‌ها */}
-        <div className={`rounded-xl border overflow-hidden ${dark ? 'border-slate-700 bg-slate-900/50' : 'border-slate-200 bg-white'}`}>
-          <button type="button" onClick={() => setDoneOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-emerald-500">
-            <span>انجام‌شده‌ها ({detail.doneItems.length.toLocaleString('fa-IR')})</span>
-            <ChevronDown className={`w-4 h-4 transition-transform ${doneOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {doneOpen && (
-            <div className="px-3 pb-2.5 text-xs space-y-1 border-t border-slate-200/50 dark:border-slate-700/50 pt-2">
-              {detail.doneItems.length === 0 ? <p className="opacity-50">موردی ثبت نشده</p> : detail.doneItems.map((it, idx) => (<p key={idx}>✓ {it}</p>))}
+            {/* بخش یکدست: اول انجام‌شده‌ها، پایینش انجام‌نشده‌ها */}
+            <div className="space-y-2.5 text-xs">
+              <div>
+                <p className="font-bold text-emerald-500 mb-1">انجام‌شده‌ها ({detail.doneItems.length.toLocaleString('fa-IR')})</p>
+                {detail.doneItems.length === 0 ? (
+                  <p className="opacity-50 pr-2">موردی انجام نشده</p>
+                ) : (
+                  <div className="space-y-1 pr-2">
+                    {detail.doneItems.map((it, idx) => (<p key={`d-${idx}`} className="text-emerald-600 dark:text-emerald-400">✓ {it}</p>))}
+                  </div>
+                )}
+              </div>
+
+              <div className={`pt-2 border-t ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
+                <p className="font-bold text-rose-500 mb-1">انجام‌نشده‌ها ({detail.missedItems.length.toLocaleString('fa-IR')})</p>
+                {detail.missedItems.length === 0 ? (
+                  <p className="opacity-50 pr-2">همه کارهای اصلی انجام شده‌اند!</p>
+                ) : (
+                  <div className="space-y-1 pr-2">
+                    {detail.missedItems.map((it, idx) => (<p key={`m-${idx}`} className="opacity-80">• {it}</p>))}
+                  </div>
+                )}
+              </div>
             </div>
-          )}
-        </div>
 
-        {/* کشوی انجام‌نشده‌ها */}
-        <div className={`rounded-xl border overflow-hidden ${dark ? 'border-slate-700 bg-slate-900/50' : 'border-slate-200 bg-white'}`}>
-          <button type="button" onClick={() => setMissedOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-rose-500">
-            <span>انجام‌نشده‌ها ({detail.missedItems.length.toLocaleString('fa-IR')})</span>
-            <ChevronDown className={`w-4 h-4 transition-transform ${missedOpen ? 'rotate-180' : ''}`} />
-          </button>
-          {missedOpen && (
-            <div className="px-3 pb-2.5 text-xs space-y-1 border-t border-slate-200/50 dark:border-slate-700/50 pt-2">
-              {detail.missedItems.length === 0 ? <p className="opacity-50">همه کارهای اصلی انجام شده‌اند!</p> : detail.missedItems.map((it, idx) => (<p key={idx}>• {it}</p>))}
-            </div>
-          )}
-        </div>
+            {detail.dayTrx.length > 0 && (
+              <div className={`pt-2 border-t text-xs space-y-1 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
+                <span className="font-bold opacity-75">مالی این روز: </span>
+                {detail.dayExpense > 0 && <span className="text-rose-500 font-bold">-{formatCurrency(detail.dayExpense)} ت </span>}
+                {detail.dayIncome > 0 && <span className="text-emerald-500 font-bold">+{formatCurrency(detail.dayIncome)} ت</span>}
+              </div>
+            )}
 
-        {detail.dayTrx.length > 0 && (
-          <div className={`pt-2 border-t text-xs space-y-1 ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
-            <span className="font-bold opacity-75">مالی این روز: </span>
-            {detail.dayExpense > 0 && <span className="text-rose-500 font-bold">-{formatCurrency(detail.dayExpense)} ت </span>}
-            {detail.dayIncome > 0 && <span className="text-emerald-500 font-bold">+{formatCurrency(detail.dayIncome)} ت</span>}
-          </div>
-        )}
-
-        {detail.note && (
-          <div className={`pt-2 border-t text-xs leading-relaxed ${dark ? 'border-slate-700' : 'border-slate-200'}`}>
-            <span className="font-bold text-amber-500 ml-1">یادداشت:</span>{detail.note}
+            {/* یادداشت و عکس همان روز */}
+            {(detail.note || detail.noteImg) && (
+              <div className={`pt-2.5 border-t space-y-2 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
+                <p className="text-xs font-bold text-amber-500 flex items-center gap-1"><StickyNote className="w-3.5 h-3.5" /> یادداشت این روز</p>
+                {detail.note && <p className="text-xs leading-relaxed whitespace-pre-wrap">{detail.note}</p>}
+                {detail.noteImg && <img src={detail.noteImg} alt="پیوست یادداشت" className="w-full max-h-48 object-cover rounded-xl border border-slate-200 dark:border-slate-700" />}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -539,11 +570,13 @@ export default function App() {
   const [planSubTab, setPlanSubTab] = useState('routines');
   const [financeSubTab, setFinanceSubTab] = useState('accounts');
   const [goalsSubTab, setGoalsSubTab] = useState('goals');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // وضعیت کشوها (پیش‌فرض بسته برای خلوت ماندن صفحه)
+  // وضعیت کشوها
   const [medsOpen, setMedsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [openWeekDays, setOpenWeekDays] = useState({});
+  const [openGoalSubs, setOpenGoalSubs] = useState({});
 
   const todayKey = useMemo(() => getTodayKey(), []);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
@@ -566,37 +599,48 @@ export default function App() {
   const [fixedBills, setFixedBills] = useLocalStorage(STORAGE_KEYS.fixedBills, []);
   const [budgets, setBudgets] = useLocalStorage(STORAGE_KEYS.budgets, []);
 
-  // راه‌اندازی و همگام‌سازی نوتیفیکیشن صوتی واقعی اندروید
-  useEffect(() => {
-    initNotifications();
-  }, []);
+  // دسته‌بندی‌های ماندگار و رنگی
+  const [routineCategories, setRoutineCategories] = useLocalStorage(STORAGE_KEYS.routineCategories, DEFAULT_ROUTINE_CATEGORIES);
+  const [financeCategories, setFinanceCategories] = useLocalStorage(STORAGE_KEYS.financeCategories, DEFAULT_FINANCE_CATEGORIES);
+  const [newRoutineCatName, setNewRoutineCatName] = useState('');
+  const [newRoutineCatColor, setNewRoutineCatColor] = useState(CHART_COLORS[0]);
+  const [newFinanceCatName, setNewFinanceCatName] = useState('');
+  const [newFinanceCatColor, setNewFinanceCatColor] = useState(CHART_COLORS[1]);
 
-  useEffect(() => {
-    syncAllNotifications(meds, reminders);
-  }, [meds, reminders]);
+  // ورودی موقت برای چالش‌های محدودیتی
+  const [challengeMinuteInputs, setChallengeMinuteInputs] = useState({});
+
+  // افزودن یادداشت جدید در صفحه یادداشت‌ها
+  const [newArchiveNoteDate, setNewArchiveNoteDate] = useState(todayKey);
+  const [newArchiveNoteText, setNewArchiveNoteText] = useState('');
+
+  useEffect(() => { initNotifications(); }, []);
+  useEffect(() => { syncAllNotifications(meds, reminders); }, [meds, reminders]);
 
   const [reportRange, setReportRange] = useState(14);
   const [modal, setModal] = useState({ type: null, item: null });
   const [rewardPopup, setRewardPopup] = useState(null);
   const [shareCard, setShareCard] = useState(null);
-  const [newSubGoalText, setNewSubGoalText] = useState('');
   const [quickSubGoalInputs, setQuickSubGoalInputs] = useState({});
   const [dragRoutineIdx, setDragRoutineIdx] = useState(null);
   const [dragTaskIdx, setDragTaskIdx] = useState(null);
   const fileInputRef = useRef(null);
   const noteImgInputRef = useRef(null);
 
-  const [medForm, setMedForm] = useState({ name: '', dose: '', slot: 'morning' });
+  const [medForm, setMedForm] = useState({ name: '', dose: '', slot: 'morning', time: '' });
   const [routineForm, setRoutineForm] = useState({ title: '', category: 'عمومی', time: '', hours: 1, days: DAYS_OF_WEEK });
   const [taskForm, setTaskForm] = useState({ title: '', note: '', dueDate: '' });
-  const [reminderForm, setReminderForm] = useState({ title: '', date: todayKey, time: '', repeatYearly: false });
+  const [reminderForm, setReminderForm] = useState({ title: '', date: todayKey, time: '09:00', repeatYearly: false, daily: false, enabled: true });
   const [accountForm, setAccountForm] = useState({ name: '', type: 'بانکی', balance: '' });
-  const [trxForm, setTrxForm] = useState({ type: 'expense', amount: '', category: '', accountId: '', note: '', updateBalance: true });
+  const [trxForm, setTrxForm] = useState({ type: 'expense', amount: '', category: 'خوراک', accountId: '', note: '', updateBalance: true });
   const [goalForm, setGoalForm] = useState({ title: '', category: 'شخصی', progress: 0, deadline: '', deadlineDate: '', reward: '', subGoals: [] });
   const [shopForm, setShopForm] = useState({ title: '', note: '', estPrice: '' });
   const [challengeForm, setChallengeForm] = useState({ title: '', mode: 'avoid', targetDays: 30, dailyLimitMin: 120, reward: '' });
   const [billForm, setBillForm] = useState({ title: '', amount: '', dueDate: '', accountId: '' });
   const [budgetForm, setBudgetForm] = useState({ category: '', limit: '' });
+
+  const getRoutineCatColor = (catName) => routineCategories.find((c) => c.name === catName)?.color || '#6366f1';
+  const getFinanceCatColor = (catName) => financeCategories.find((c) => c.name === catName)?.color || '#6366f1';
 
   const currentLogs = logs[selectedDateKey] || { meds: {}, routines: {}, durations: {} };
 
@@ -633,9 +677,7 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
-      setNoteImages((prev) => ({ ...prev, [selectedDateKey]: reader.result }));
-    };
+    reader.onload = () => setNoteImages((prev) => ({ ...prev, [selectedDateKey]: reader.result }));
     reader.readAsDataURL(file);
     e.target.value = '';
   };
@@ -728,13 +770,14 @@ export default function App() {
       return { ...g, subGoals: updatedSubs, progress: Math.round((updatedSubs.filter((s) => s.done).length / updatedSubs.length) * 100) };
     }));
     setQuickSubGoalInputs((prev) => ({ ...prev, [goalId]: '' }));
+    setOpenGoalSubs((prev) => ({ ...prev, [goalId]: true }));
   };
 
   const removeSubGoalFromCard = (goalId, subId) => {
     setGoals((prev) => prev.map((g) => {
       if (g.id !== goalId) return g;
       const updatedSubs = (g.subGoals || []).filter((s) => s.id !== subId);
-      return { ...g, subGoals: updatedSubs, progress: updatedSubs.length > 0 ? Math.round((updatedSubs.filter((s) => s.done).length / updatedSubs.length) * 100) : g.progress };
+      return { ...g, subGoals: updatedSubs, progress: updatedSubs.length > 0 ? Math.round((updatedSubs.filter((s) => s.done).length / updatedSubs.length) * 100) : 0 };
     }));
   };
 
@@ -750,6 +793,31 @@ export default function App() {
       return { ...c, logs: logsMap };
     }));
   };
+
+  const addRoutineCategory = () => {
+    const name = newRoutineCatName.trim();
+    if (!name) return;
+    if (!routineCategories.some((c) => c.name === name)) {
+      setRoutineCategories((prev) => [...prev, { name, color: newRoutineCatColor }]);
+    }
+    setRoutineForm((prev) => ({ ...prev, category: name }));
+    setNewRoutineCatName('');
+  };
+
+  const addFinanceCategory = () => {
+    const name = newFinanceCatName.trim();
+    if (!name) return;
+    if (!financeCategories.some((c) => c.name === name)) {
+      setFinanceCategories((prev) => [...prev, { name, color: newFinanceCatColor }]);
+    }
+    setTrxForm((prev) => ({ ...prev, category: name }));
+    setNewFinanceCatName('');
+  };
+
+  const allNoteDates = useMemo(() => {
+    const keys = new Set([...Object.keys(notes).filter((k) => notes[k]?.trim()), ...Object.keys(noteImages).filter((k) => noteImages[k])]);
+    return Array.from(keys).sort((a, b) => b.localeCompare(a));
+  }, [notes, noteImages]);
 
   const dueAlerts = useMemo(() => {
     const alerts = [];
@@ -771,7 +839,7 @@ export default function App() {
     if (!('Notification' in window)) return alert('مرورگر شما از نوتیفیکیشن پشتیبانی نمی‌کند.');
     if (notifEnabled) return setNotifEnabled(false);
     const perm = await Notification.requestPermission();
-    if (perm === 'granted') { setNotifEnabled(true); new Notification('Life OS', { body: 'اعلان یادآورها و سررسیدها فعال شد.' }); }
+    if (perm === 'granted') { setNotifEnabled(true); new Notification('زروان', { body: 'اعلان یادآورها و سررسیدها فعال شد.' }); }
   };
 
   const totalAccountsBalance = useMemo(() => accounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0), [accounts]);
@@ -795,7 +863,6 @@ export default function App() {
   const routineDoneCount = dayRoutines.filter((r) => currentLogs.routines?.[r.id]).length;
   const routinePercent = dayRoutines.length > 0 ? Math.round((routineDoneCount / dayRoutines.length) * 100) : 0;
 
-  // محاسبه گزارش روند فقط بر اساس روتین‌های اصلی (داروها از درصد جدا شدند)
   const reportData = useMemo(() => {
     const arr = [];
     for (let i = reportRange - 1; i >= 0; i--) {
@@ -813,13 +880,6 @@ export default function App() {
   const avgScore = useMemo(() => (reportData.length ? Math.round(reportData.reduce((s, d) => s + d.score, 0) / reportData.length) : 0), [reportData]);
   const bestDay = useMemo(() => (reportData.length ? reportData.reduce((b, c) => (c.score > b.score ? c : b), reportData[0]) : null), [reportData]);
   const currentStreak = useMemo(() => { let s = 0; for (let i = reportData.length - 1; i >= 0; i--) { if (reportData[i].score > 0) s++; else break; } return s; }, [reportData]);
-
-  const rangeFinance = useMemo(() => {
-    const startKey = addDaysToKey(todayKey, -(reportRange - 1));
-    let income = 0, expense = 0;
-    transactions.forEach((t) => { if (t.date && t.date >= startKey && t.date <= todayKey) { if (t.type === 'income') income += Number(t.amount) || 0; else expense += Number(t.amount) || 0; } });
-    return { income, expense, net: income - expense };
-  }, [transactions, todayKey, reportRange]);
 
   const timeAllocation = useMemo(() => {
     const catMap = {};
@@ -851,36 +911,36 @@ export default function App() {
     }
     if (totalHours === 0) return { items: [], avgDailyHours: 0 };
     const items = Object.entries(catMap).sort(([, a], [, b]) => b.total - a.total).map(([label, obj], idx) => ({
-      label, totalHours: obj.total, avgHours: obj.total / reportRange, percent: Math.round((obj.total / totalHours) * 100), color: CHART_COLORS[idx % CHART_COLORS.length],
+      label, totalHours: obj.total, avgHours: obj.total / reportRange, percent: Math.round((obj.total / totalHours) * 100), color: getRoutineCatColor(label) || CHART_COLORS[idx % CHART_COLORS.length],
       children: Object.entries(obj.items).sort(([, a], [, b]) => b - a).map(([title, hrs]) => ({ title, hours: hrs, subPercent: Math.round((hrs / obj.total) * 100) })),
     }));
     return { items, avgDailyHours: totalHours / reportRange };
-  }, [reportRange, todayKey, logs, routines, tasks]);
+  }, [reportRange, todayKey, logs, routines, tasks, routineCategories]);
 
   // Modal Openers
-  const openAddMed = (slot = 'morning') => { setMedForm({ name: '', dose: '', slot }); setModal({ type: 'med', item: null }); };
-  const openEditMed = (item) => { setMedForm({ name: item.name, dose: item.dose || '', slot: item.slot || 'morning' }); setModal({ type: 'med', item }); };
-  const openAddRoutine = () => { setRoutineForm({ title: '', category: 'عمومی', time: '', hours: 1, days: [selectedDayName] }); setModal({ type: 'routine', item: null }); };
+  const openAddMed = (slot = 'morning') => { setMedForm({ name: '', dose: '', slot, time: '' }); setModal({ type: 'med', item: null }); };
+  const openEditMed = (item) => { setMedForm({ name: item.name, dose: item.dose || '', slot: item.slot || 'morning', time: item.time || '' }); setModal({ type: 'med', item }); };
+  const openAddRoutine = () => { setRoutineForm({ title: '', category: routineCategories[0]?.name || 'عمومی', time: '', hours: 1, days: [selectedDayName] }); setModal({ type: 'routine', item: null }); };
   const openEditRoutine = (item) => { setRoutineForm({ title: item.title, category: item.category || 'عمومی', time: item.time || '', hours: item.hours || 1, days: item.days || [] }); setModal({ type: 'routine', item }); };
   const openAddTask = (dateOverride) => { if (dateOverride) setSelectedDateKey(dateOverride); setTaskForm({ title: '', note: '', dueDate: '' }); setModal({ type: 'task', item: null }); };
   const openEditTask = (item) => { setTaskForm({ title: item.title, note: item.note || '', dueDate: item.dueDate || '' }); setModal({ type: 'task', item }); };
-  const openAddReminder = () => { setReminderForm({ title: '', date: selectedDateKey, time: '', repeatYearly: false }); setModal({ type: 'reminder', item: null }); };
+  const openAddReminder = () => { setReminderForm({ title: '', date: selectedDateKey, time: '09:00', repeatYearly: false, daily: false, enabled: true }); setModal({ type: 'reminder', item: null }); };
   const openAddAccount = () => { setAccountForm({ name: '', type: 'بانکی', balance: '' }); setModal({ type: 'account', item: null }); };
   const openEditAccount = (item) => { setAccountForm({ name: item.name, type: item.type || 'بانکی', balance: String(item.balance ?? '') }); setModal({ type: 'account', item }); };
-  const openAddTrx = (type = 'expense') => { setTrxForm({ type, amount: '', category: '', accountId: accounts[0]?.id || '', note: '', updateBalance: true }); setModal({ type: 'trx', item: null }); };
-  const openEditTrx = (item) => { setTrxForm({ type: item.type, amount: String(item.amount ?? ''), category: item.category || '', accountId: item.accountId || '', note: item.note || '', updateBalance: false }); setModal({ type: 'trx', item }); };
-  const openAddGoal = () => { setGoalForm({ title: '', category: 'شخصی', progress: 0, deadline: '', deadlineDate: '', reward: '', subGoals: [] }); setNewSubGoalText(''); setModal({ type: 'goal', item: null }); };
-  const openEditGoal = (item) => { setGoalForm({ title: item.title, category: item.category || 'شخصی', progress: Number(item.progress) || 0, deadline: item.deadline || '', deadlineDate: item.deadlineDate || '', reward: item.reward || '', subGoals: Array.isArray(item.subGoals) ? item.subGoals : [] }); setNewSubGoalText(''); setModal({ type: 'goal', item }); };
+  const openAddTrx = (type = 'expense') => { setTrxForm({ type, amount: '', category: financeCategories[0]?.name || 'متفرقه', accountId: accounts[0]?.id || '', note: '', updateBalance: true }); setModal({ type: 'trx', item: null }); };
+  const openEditTrx = (item) => { setTrxForm({ type: item.type, amount: String(item.amount ?? ''), category: item.category || 'متفرقه', accountId: item.accountId || '', note: item.note || '', updateBalance: false }); setModal({ type: 'trx', item }); };
+  const openAddGoal = () => { setGoalForm({ title: '', category: 'شخصی', progress: 0, deadline: '', deadlineDate: '', reward: '', subGoals: [] }); setModal({ type: 'goal', item: null }); };
+  const openEditGoal = (item) => { setGoalForm({ title: item.title, category: item.category || 'شخصی', progress: Number(item.progress) || 0, deadline: item.deadline || '', deadlineDate: item.deadlineDate || '', reward: item.reward || '', subGoals: Array.isArray(item.subGoals) ? item.subGoals : [] }); setModal({ type: 'goal', item }); };
   const openAddShop = () => { setShopForm({ title: '', note: '', estPrice: '' }); setModal({ type: 'shop', item: null }); };
   const openEditShop = (item) => { setShopForm({ title: item.title, note: item.note || '', estPrice: item.estPrice || '' }); setModal({ type: 'shop', item }); };
   const openAddChallenge = () => { setChallengeForm({ title: '', mode: 'avoid', targetDays: 30, dailyLimitMin: 120, reward: '' }); setModal({ type: 'challenge', item: null }); };
   const openAddBill = () => { setBillForm({ title: '', amount: '', dueDate: '', accountId: accounts[0]?.id || '' }); setModal({ type: 'bill', item: null }); };
   const openEditBill = (item) => { setBillForm({ title: item.title, amount: String(item.amount ?? ''), dueDate: item.dueDate || '', accountId: item.accountId || '' }); setModal({ type: 'bill', item }); };
-  const openAddBudget = () => { setBudgetForm({ category: '', limit: '' }); setModal({ type: 'budget', item: null }); };
+  const openAddBudget = () => { setBudgetForm({ category: financeCategories[0]?.name || '', limit: '' }); setModal({ type: 'budget', item: null }); };
   const openEditBudget = (item) => { setBudgetForm({ category: item.category, limit: String(item.limit ?? '') }); setModal({ type: 'budget', item }); };
 
   // Save Handlers
-  const saveMed = (e) => { e.preventDefault(); if (!medForm.name.trim()) return; if (modal.item) setMeds((p) => p.map((m) => (m.id === modal.item.id ? { ...m, ...medForm } : m))); else setMeds((p) => [...p, { id: Date.now().toString(), ...medForm }]); setModal({ type: null, item: null }); };
+  const saveMed = (e) => { e.preventDefault(); if (!medForm.name.trim()) return; if (modal.item) setMeds((p) => p.map((m) => (m.id === modal.item.id ? { ...m, ...medForm } : m))); else setMeds((p) => [...p, { id: Date.now().toString(), ...medForm, enabled: true }]); setModal({ type: null, item: null }); };
   const saveRoutine = (e) => { e.preventDefault(); if (!routineForm.title.trim() || routineForm.days.length === 0) return; if (modal.item) setRoutines((p) => p.map((r) => (r.id === modal.item.id ? { ...r, ...routineForm } : r))); else setRoutines((p) => [...p, { id: Date.now().toString(), ...routineForm }]); setModal({ type: null, item: null }); };
   const saveTask = (e) => { e.preventDefault(); if (!taskForm.title.trim()) return; if (modal.item) setTasks((p) => p.map((t) => (t.id === modal.item.id ? { ...t, ...taskForm } : t))); else setTasks((p) => [...p, { id: Date.now().toString(), title: taskForm.title, note: taskForm.note, dueDate: taskForm.dueDate || '', done: false, actualHours: 0, date: selectedDateKey }]); setModal({ type: null, item: null }); };
   const saveReminder = (e) => { e.preventDefault(); if (!reminderForm.title.trim()) return; setReminders((p) => [...p, { id: Date.now().toString(), ...reminderForm }]); setModal({ type: null, item: null }); };
@@ -903,14 +963,13 @@ export default function App() {
     setModal({ type: null, item: null });
   };
   const saveShop = (e) => { e.preventDefault(); if (!shopForm.title.trim()) return; if (modal.item) setShopping((p) => p.map((s) => (s.id === modal.item.id ? { ...s, ...shopForm } : s))); else setShopping((p) => [{ id: Date.now().toString(), ...shopForm, bought: false }, ...p]); setModal({ type: null, item: null }); };
-  const saveChallenge = (e) => { e.preventDefault(); if (!challengeForm.title.trim()) return; setChallenges((p) => [{ id: Date.now().toString(), ...challengeForm, targetDays: Number(challengeForm.targetDays) || 30, dailyLimitMin: Number(challengeForm.dailyLimitMin) || 120, logs: {}, rewarded: false }, ...p]); setModal({ type: null, item: null }); };
-  const addSubGoalToForm = () => { const t = newSubGoalText.trim(); if (!t) return; setGoalForm((prev) => ({ ...prev, subGoals: [...(prev.subGoals || []), { id: Date.now().toString(), title: t, done: false }] })); setNewSubGoalText(''); };
+  const saveChallenge = (e) => { e.preventDefault(); if (!challengeForm.title.trim()) return; setChallenges((p) => [{ id: Date.now().toString(), ...challengeForm, targetDays: Number(challengeForm.targetDays) || 30, dailyLimitMin: Number(challengeForm.dailyLimitMin) || 120, startDate: todayKey, logs: {}, rewarded: false }, ...p]); setModal({ type: null, item: null }); };
 
   const handleExport = () => {
-    const data = { meds, routines, tasks, accounts, transactions, goals, logs, notes, noteImages, reminders, shopping, challenges, fixedBills, budgets, exportedAt: new Date().toISOString() };
+    const data = { meds, routines, tasks, accounts, transactions, goals, logs, notes, noteImages, reminders, shopping, challenges, fixedBills, budgets, routineCategories, financeCategories, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = `life-os-backup-${todayKey}.json`; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = `zurvan-backup-${todayKey}.json`; a.click(); URL.revokeObjectURL(url);
   };
 
   const handleImport = (e) => {
@@ -933,18 +992,27 @@ export default function App() {
         if (Array.isArray(parsed.challenges)) setChallenges(parsed.challenges);
         if (Array.isArray(parsed.fixedBills)) setFixedBills(parsed.fixedBills);
         if (Array.isArray(parsed.budgets)) setBudgets(parsed.budgets);
+        if (Array.isArray(parsed.routineCategories)) setRoutineCategories(parsed.routineCategories);
+        if (Array.isArray(parsed.financeCategories)) setFinanceCategories(parsed.financeCategories);
         alert('اطلاعات با موفقیت بازیابی شد.');
       } catch { alert('فایل پشتیبان نامعتبر است.'); }
     };
     reader.readAsText(file); e.target.value = '';
   };
 
-  const navItems = [
+  // منوی پایین خلوت (۵ آیکون اصلی)
+  const bottomNavItems = [
     { id: 'dashboard', label: 'امروز', icon: LayoutDashboard },
     { id: 'plan', label: 'برنامه', icon: CalendarDays },
     { id: 'finance', label: 'مالی', icon: Wallet },
-    { id: 'reports', label: 'گزارش', icon: BarChart3 },
     { id: 'goals', label: 'اهداف', icon: Target },
+    { id: 'reports', label: 'گزارش', icon: BarChart3 },
+  ];
+
+  // لیست کامل تب‌ها برای سایدبار دسکتاپ و منوی همبرگری موبایل
+  const allNavItems = [
+    ...bottomNavItems,
+    { id: 'notes', label: 'یادداشت‌ها', icon: StickyNote },
     { id: 'together', label: 'با هم', icon: Users },
   ];
 
@@ -952,10 +1020,7 @@ export default function App() {
   const inputCls = dark ? 'w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500' : 'w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900';
 
   const pendingShopCount = shopping.filter((s) => !s.bought).length;
-  const unpaidBillsCount = fixedBills.filter((b) => !b.paid).length;
   const completedGoalsCount = goals.filter((g) => g.completed).length;
-  const rangeFinanceTotal = rangeFinance.income + rangeFinance.expense;
-  const incomeBarPercent = rangeFinanceTotal > 0 ? Math.round((rangeFinance.income / rangeFinanceTotal) * 100) : 0;
 
   return (
     <div dir="rtl" className={`min-h-screen flex flex-col lg:flex-row transition-colors duration-200 ${dark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
@@ -963,12 +1028,12 @@ export default function App() {
         <div className="flex items-center gap-3 mb-8 px-1">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white flex items-center justify-center font-extrabold text-sm shadow"><Check className="w-5 h-5" /></div>
           <div>
-            <h1 className="font-extrabold text-base leading-tight">پلنر شخصی</h1>
-            <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>نسخه عمومی v2</p>
+            <h1 className={`font-extrabold text-base leading-tight ${dark ? 'text-white' : 'text-slate-900'}`}>زروان</h1>
+            <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>پلنر شخصی مینیمال</p>
           </div>
         </div>
         <nav className="space-y-1.5 flex-1">
-          {navItems.map((item) => {
+          {allNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -990,19 +1055,65 @@ export default function App() {
         </div>
       </aside>
 
+      {/* منوی همبرگری موبایل (برای یادداشت‌ها، با هم و تنظیمات) */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
+          <div className={`relative w-72 max-w-[80vw] h-full p-5 flex flex-col justify-between shadow-2xl ${dark ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'}`}>
+            <div>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="font-extrabold text-lg">زروان</h2>
+                <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-500/10"><X className="w-5 h-5" /></button>
+              </div>
+              <div className="space-y-1.5">
+                {allNavItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button key={item.id} onClick={() => { setActiveTab(item.id); setDrawerOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-medium transition ${active ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'}`}>
+                      <Icon className="w-5 h-5" /> {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="space-y-2 border-t pt-4 border-slate-200 dark:border-slate-800">
+              <button onClick={() => { toggleNotifications(); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2">
+                {notifEnabled ? <Bell className="w-4 h-4 text-emerald-500" /> : <BellOff className="w-4 h-4" />}
+                {notifEnabled ? 'اعلان فعال است' : 'فعال‌سازی اعلان'}
+              </button>
+              <button onClick={() => { setDark(!dark); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2">
+                {dark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
+                {dark ? 'حالت روشن' : 'حالت تاریک'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="flex-1 pb-24 lg:pb-10">
         <header className={`sticky top-0 z-30 border-b px-4 sm:px-6 py-3.5 flex items-center justify-between backdrop-blur-md ${dark ? 'bg-slate-950/85 border-slate-800' : 'bg-slate-50/85 border-slate-200/80'}`}>
-          <div>
-            <h2 className="font-extrabold text-lg sm:text-xl">{navItems.find((n) => n.id === activeTab)?.label}</h2>
-            <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{formatPersianDate(selectedDateKey)}</p>
+          <div className="flex items-center gap-2.5">
+            <button onClick={() => setDrawerOpen(true)} className={`lg:hidden p-2 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`} title="منو">
+              <Menu className="w-5 h-5" />
+            </button>
+            <div>
+              {/* اصلاح کنتراست رنگ عنوان بالا در حالت روز و شب */}
+              <h2 className={`font-extrabold text-lg sm:text-xl ${dark ? 'text-white' : 'text-slate-900'}`}>
+                {allNavItems.find((n) => n.id === activeTab)?.label}
+              </h2>
+              <p className={`text-xs mt-0.5 ${dark ? 'text-slate-400' : 'text-slate-600'}`}>{formatPersianDate(selectedDateKey)}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            {/* دکمه زنگوله افزودن یادآور بدون منوی جدید */}
-            <button onClick={openAddReminder} className={`p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-500 hover:bg-slate-50'}`} title="افزودن یادآور یا تولد">
+            <button onClick={() => setActiveTab('notes')} className={`p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="آرشیو یادداشت‌ها">
+              <StickyNote className="w-4 h-4" />
+            </button>
+            <button onClick={openAddReminder} className={`p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="افزودن یادآور دقیق">
               <Bell className="w-4 h-4" />
             </button>
             <CloudSync dark={dark} />
-            <button onClick={() => setDark(!dark)} className={`lg:hidden p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400' : 'border-slate-200 bg-white text-slate-700'}`}>
+            <button onClick={() => setDark(!dark)} className={`lg:hidden p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400' : 'border-slate-200 bg-white text-slate-800'}`}>
               {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
@@ -1011,7 +1122,6 @@ export default function App() {
         <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
           {activeTab === 'dashboard' && (
             <>
-              {/* نوار یادآورها (فقط اگر یادآوری برای این روز باشد نمایش داده می‌شود) */}
               {dayReminders.length > 0 && (
                 <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 flex-wrap ${dark ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1073,7 +1183,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* کشوهای مینیمال (یادداشت روزانه و داروها — پیش‌فرض بسته) */}
               <div className="grid sm:grid-cols-2 gap-3">
                 <section className={`rounded-3xl border overflow-hidden ${cardCls}`}>
                   <button type="button" onClick={() => setNoteOpen((v) => !v)} className="w-full px-4 py-3.5 flex items-center justify-between text-right">
@@ -1086,14 +1195,17 @@ export default function App() {
                   {noteOpen && (
                     <div className={`px-4 pb-4 pt-2 border-t space-y-3 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
                       <textarea rows={3} value={notes[selectedDateKey] || ''} onChange={(e) => updateDailyNote(e.target.value)} placeholder="خلاصه امروز یا نکته مهم..." className={`${inputCls} resize-none`} />
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => noteImgInputRef.current?.click()} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}>
-                          <ImageIcon className="w-4 h-4 text-indigo-500" /> افزودن عکس / اسکرین‌شات
-                        </button>
-                        <input ref={noteImgInputRef} type="file" accept="image/*" onChange={handleNoteImageUpload} className="hidden" />
-                        {noteImages[selectedDateKey] && (
-                          <button type="button" onClick={() => setNoteImages((p) => { const n = { ...p }; delete n[selectedDateKey]; return n; })} className="text-xs text-rose-500 font-bold">حذف عکس</button>
-                        )}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => noteImgInputRef.current?.click()} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}>
+                            <ImageIcon className="w-4 h-4 text-indigo-500" /> افزودن عکس
+                          </button>
+                          <input ref={noteImgInputRef} type="file" accept="image/*" onChange={handleNoteImageUpload} className="hidden" />
+                          {noteImages[selectedDateKey] && (
+                            <button type="button" onClick={() => setNoteImages((p) => { const n = { ...p }; delete n[selectedDateKey]; return n; })} className="text-xs text-rose-500 font-bold">حذف عکس</button>
+                          )}
+                        </div>
+                        <button type="button" onClick={() => setActiveTab('notes')} className="text-xs font-bold text-indigo-500 hover:underline">آرشیو همه یادداشت‌ها</button>
                       </div>
                       {noteImages[selectedDateKey] && (
                         <img src={noteImages[selectedDateKey]} alt="پیوست یادداشت" className="w-full max-h-48 object-cover rounded-2xl border border-slate-200 dark:border-slate-700" />
@@ -1127,7 +1239,7 @@ export default function App() {
                               <button key={med.id} onClick={() => toggleMedLog(med.id)} className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-right transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                 <div>
                                   <p className={`text-xs font-bold ${checked ? 'line-through opacity-60' : ''}`}>{med.name}</p>
-                                  <p className="text-[10px] opacity-60">{TIME_SLOTS.find((s) => s.id === med.slot)?.label}{med.dose ? ` • ${med.dose}` : ''}</p>
+                                  <p className="text-[10px] opacity-60">{TIME_SLOTS.find((s) => s.id === med.slot)?.label}{med.time ? ` • ${med.time}` : ''}{med.dose ? ` • ${med.dose}` : ''}</p>
                                 </div>
                                 <div className={`w-5 h-5 rounded-lg flex items-center justify-center border ${checked ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300'}`}>{checked && <Check className="w-3.5 h-3.5" />}</div>
                               </button>
@@ -1153,8 +1265,9 @@ export default function App() {
                       {dayRoutines.map((r, idx) => {
                         const checked = !!currentLogs.routines?.[r.id];
                         const loggedHours = currentLogs.durations && currentLogs.durations[r.id] !== undefined ? Number(currentLogs.durations[r.id]) : Number(r.hours) || 0;
+                        const catColor = getRoutineCatColor(r.category);
                         return (
-                          <div key={r.id} draggable onDragStart={() => setDragRoutineIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragRoutineIdx !== null && dragRoutineIdx !== idx) moveRoutineOrder(dayRoutines[dragRoutineIdx].id, r.id); setDragRoutineIdx(null); }} className={`p-3 rounded-2xl border transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
+                          <div key={r.id} draggable onDragStart={() => setDragRoutineIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragRoutineIdx !== null && dragRoutineIdx !== idx) moveRoutineOrder(dayRoutines[dragRoutineIdx].id, r.id); setDragRoutineIdx(null); }} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`p-3 rounded-2xl border transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 flex-1 min-w-0">
                                 <span className="cursor-grab text-slate-400 shrink-0 hidden sm:inline"><GripVertical className="w-4 h-4" /></span>
@@ -1162,7 +1275,10 @@ export default function App() {
                                   <div className={`w-5 h-5 rounded-lg flex items-center justify-center border shrink-0 ${checked ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{checked && <Check className="w-3.5 h-3.5" />}</div>
                                   <div className="min-w-0">
                                     <p className={`text-sm font-bold truncate ${checked ? 'line-through opacity-60' : ''}`}>{r.title}</p>
-                                    <p className={`text-[11px] truncate ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{r.category}{r.time ? ` • ${r.time}` : ''}</p>
+                                    <p className={`text-[11px] truncate flex items-center gap-1.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                      <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: catColor }} />
+                                      {r.category}{r.time ? ` • ${r.time}` : ''}
+                                    </p>
                                   </div>
                                 </button>
                               </div>
@@ -1187,7 +1303,6 @@ export default function App() {
                   )}
                 </section>
 
-                {/* کارهای متفرقه با قابلیت جابه‌جایی دستی (Drag & Arrows) */}
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-bold text-base flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-sky-500" /> کارهای متفرقه</h3>
@@ -1247,6 +1362,62 @@ export default function App() {
             </>
           )}
 
+          {/* بخش جدید: آرشیو مستقل یادداشت‌ها */}
+          {activeTab === 'notes' && (
+            <div className="space-y-4">
+              <section className={`p-4 sm:p-5 rounded-3xl border space-y-3 ${cardCls}`}>
+                <h3 className="font-bold text-base flex items-center gap-2"><StickyNote className="w-5 h-5 text-amber-500" /> ثبت یادداشت جدید</h3>
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  <PersianDatePicker value={newArchiveNoteDate} onChange={setNewArchiveNoteDate} dark={dark} compact />
+                </div>
+                <textarea rows={3} value={newArchiveNoteText} onChange={(e) => setNewArchiveNoteText(e.target.value)} placeholder="متن یادداشت را اینجا بنویسید..." className={`${inputCls} resize-none`} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newArchiveNoteText.trim()) return;
+                    setNotes((prev) => ({
+                      ...prev,
+                      [newArchiveNoteDate]: prev[newArchiveNoteDate] ? `${prev[newArchiveNoteDate]}\n${newArchiveNoteText.trim()}` : newArchiveNoteText.trim(),
+                    }));
+                    setNewArchiveNoteText('');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 transition"
+                >
+                  <Plus className="w-4 h-4" /> ذخیره یادداشت
+                </button>
+              </section>
+
+              <section className={`p-4 sm:p-5 rounded-3xl border space-y-3 ${cardCls}`}>
+                <h3 className="font-bold text-base">آرشیو کل یادداشت‌ها ({allNoteDates.length.toLocaleString('fa-IR')})</h3>
+                {allNoteDates.length === 0 ? (
+                  <EmptyState icon={StickyNote} title="هنوز یادداشتی ثبت نشده" description="یادداشت‌هایی که در صفحه امروز یا اینجا بنویسید با تاریخ نمایش داده می‌شوند." dark={dark} />
+                ) : (
+                  <div className="space-y-3">
+                    {allNoteDates.map((dKey) => (
+                      <div key={dKey} className={`p-4 rounded-2xl border space-y-2 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-amber-500">{formatPersianDate(dKey)}</span>
+                          <button
+                            onClick={() => {
+                              setNotes((p) => { const n = { ...p }; delete n[dKey]; return n; });
+                              setNoteImages((p) => { const n = { ...p }; delete n[dKey]; return n; });
+                            }}
+                            className="p-1 text-rose-500 hover:bg-rose-500/10 rounded"
+                            title="حذف یادداشت"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        {notes[dKey] && <p className="text-xs leading-relaxed whitespace-pre-wrap">{notes[dKey]}</p>}
+                        {noteImages[dKey] && <img src={noteImages[dKey]} alt="تصویر یادداشت" className="w-full max-h-56 object-cover rounded-xl border border-slate-200 dark:border-slate-700" />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
           {activeTab === 'plan' && (
             <div className="space-y-4">
               <div className={`p-1.5 rounded-2xl border inline-flex gap-1 ${cardCls}`}>
@@ -1271,18 +1442,24 @@ export default function App() {
                           </button>
                           {isOpen && (
                             <div className="px-4 pb-4 space-y-2 border-t border-slate-200/50 dark:border-slate-700/50 pt-3">
-                              {items.length === 0 ? <p className="text-xs opacity-50">موردی ثبت نشده</p> : items.map((r) => (
-                                <div key={r.id} className={`flex items-center justify-between p-2.5 rounded-xl border ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
-                                  <div>
-                                    <p className="text-xs font-bold">{r.title}</p>
-                                    <p className={`text-[10px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{r.category} • {r.hours} س</p>
+                              {items.length === 0 ? <p className="text-xs opacity-50">موردی ثبت نشده</p> : items.map((r) => {
+                                const catColor = getRoutineCatColor(r.category);
+                                return (
+                                  <div key={r.id} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`flex items-center justify-between p-2.5 rounded-xl border ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+                                    <div>
+                                      <p className="text-xs font-bold">{r.title}</p>
+                                      <p className={`text-[10px] flex items-center gap-1.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+                                        <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: catColor }} />
+                                        {r.category} • {r.hours} س
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                      <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500"><Edit3 className="w-3.5 h-3.5" /></button>
+                                      <button onClick={() => setRoutines((prev) => prev.filter((x) => x.id !== r.id))} className="p-1 text-slate-400 hover:text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                                    </div>
                                   </div>
-                                  <div className="flex items-center gap-1">
-                                    <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500"><Edit3 className="w-3.5 h-3.5" /></button>
-                                    <button onClick={() => setRoutines((prev) => prev.filter((x) => x.id !== r.id))} className="p-1 text-slate-400 hover:text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
-                                  </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -1311,7 +1488,7 @@ export default function App() {
                               <div key={m.id} className={`flex items-center justify-between p-3 rounded-xl border ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
                                 <div>
                                   <p className="text-sm font-bold">{m.name}</p>
-                                  {m.dose && <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{m.dose}</p>}
+                                  <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{m.time ? `ساعت ${m.time}` : 'بدون ساعت'}{m.dose ? ` • ${m.dose}` : ''}</p>
                                 </div>
                                 <div className="flex items-center gap-1">
                                   <button onClick={() => openEditMed(m)} className="p-1.5 text-slate-400 hover:text-indigo-500"><Edit3 className="w-4 h-4" /></button>
@@ -1363,12 +1540,26 @@ export default function App() {
                       </div>
                     </div>
                     <div className="space-y-2">
-                      {transactions.map((t) => (
-                        <div key={t.id} className={`flex items-center justify-between p-3 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
-                          <div><p className="font-bold text-sm">{t.category || (t.type === 'income' ? 'درآمد' : 'هزینه')}</p><p className="text-[11px] opacity-60">{formatPersianDate(t.date, { day: 'numeric', month: 'short' })} {t.note ? `• ${t.note}` : ''}</p></div>
-                          <div className="flex items-center gap-2"><span className={`font-extrabold text-sm ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>{t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount)}</span><button onClick={() => openEditTrx(t)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button><button onClick={() => setTransactions((p) => p.filter((x) => x.id !== t.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button></div>
-                        </div>
-                      ))}
+                      {transactions.map((t) => {
+                        const catColor = getFinanceCatColor(t.category);
+                        return (
+                          <div key={t.id} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`flex items-center justify-between p-3 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: catColor }}>
+                                  {t.category || (t.type === 'income' ? 'درآمد' : 'هزینه')}
+                                </span>
+                              </div>
+                              <p className="text-[11px] opacity-60 mt-1">{formatPersianDate(t.date, { day: 'numeric', month: 'short' })} {t.note ? `• ${t.note}` : ''}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className={`font-extrabold text-sm ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>{t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount)}</span>
+                              <button onClick={() => openEditTrx(t)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button>
+                              <button onClick={() => setTransactions((p) => p.filter((x) => x.id !== t.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 </div>
@@ -1393,13 +1584,19 @@ export default function App() {
                   <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                     <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">بودجه‌بندی پاکتی</h3><button onClick={openAddBudget} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"><Plus className="w-4 h-4" /> افزودن</button></div>
                     <div className="grid sm:grid-cols-2 gap-3">
-                      {budgetStatuses.map((b) => (
-                        <div key={b.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                          <div className="flex justify-between mb-2"><p className="font-bold text-sm">{b.category}</p><div className="flex gap-1"><button onClick={() => openEditBudget(b)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button><button onClick={() => setBudgets((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button></div></div>
-                          <div className={`h-2 rounded-full overflow-hidden mb-1.5 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className={`h-full rounded-full ${b.remaining < 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(100, b.pct)}%` }} /></div>
-                          <p className="text-[11px] font-bold">{formatCurrency(b.spent)} از {formatCurrency(b.limit)} ت ({b.pct}٪)</p>
-                        </div>
-                      ))}
+                      {budgetStatuses.map((b) => {
+                        const catColor = getFinanceCatColor(b.category);
+                        return (
+                          <div key={b.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                            <div className="flex justify-between mb-2">
+                              <p className="font-bold text-sm flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: catColor }} />{b.category}</p>
+                              <div className="flex gap-1"><button onClick={() => openEditBudget(b)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button><button onClick={() => setBudgets((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button></div>
+                            </div>
+                            <div className={`h-2 rounded-full overflow-hidden mb-1.5 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full rounded-full" style={{ width: `${Math.min(100, b.pct)}%`, backgroundColor: b.remaining < 0 ? '#f43f5e' : catColor }} /></div>
+                            <p className="text-[11px] font-bold">{formatCurrency(b.spent)} از {formatCurrency(b.limit)} ت ({b.pct}٪)</p>
+                          </div>
+                        );
+                      })}
                     </div>
                   </section>
                 </div>
@@ -1449,8 +1646,8 @@ export default function App() {
               </section>
               <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                 <h3 className="font-bold text-base mb-1 flex items-center gap-2"><Calendar className="w-5 h-5 text-indigo-500" /> تقویم ماهانه عملکرد</h3>
-                <p className="text-xs opacity-60 mb-4">محاسبه درصد فقط بر اساس روتین‌های اصلی است (داروها بی‌اثرند).</p>
-                <MonthlyJalaliCalendar routines={routines} tasks={tasks} logs={logs} notes={notes} reminders={reminders} transactions={transactions} onQuickAdd={(dKey) => openAddTask(dKey)} dark={dark} />
+                <p className="text-xs opacity-60 mb-4">یک کشوی واحد برای هر روز شامل انجام‌شده‌ها، انجام‌نشده‌ها و یادداشت/عکس.</p>
+                <MonthlyJalaliCalendar routines={routines} tasks={tasks} logs={logs} notes={notes} noteImages={noteImages} reminders={reminders} transactions={transactions} onQuickAdd={(dKey) => openAddTask(dKey)} dark={dark} />
               </section>
             </div>
           )}
@@ -1465,26 +1662,71 @@ export default function App() {
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                   <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">اهداف شخصی و جوایز</h3><button onClick={openAddGoal} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Plus className="w-4 h-4" /> هدف جدید</button></div>
                   <div className="grid sm:grid-cols-2 gap-4">
-                    {goals.map((g) => (
-                      <div key={g.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                        <div className="flex items-start justify-between gap-2 mb-2">
-                          <div className="flex items-start gap-2.5">
-                            <button onClick={() => toggleGoalComplete(g)} className={`w-6 h-6 mt-0.5 rounded-lg border flex items-center justify-center shrink-0 ${g.completed ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-500' : 'border-slate-300 bg-white'}`}>{g.completed && <Check className="w-4 h-4" />}</button>
-                            <div><p className={`font-bold text-sm ${g.completed ? 'line-through opacity-75' : ''}`}>{g.title}</p><p className="text-[11px] opacity-60">{g.category}</p></div>
+                    {goals.map((g) => {
+                      const subs = Array.isArray(g.subGoals) ? g.subGoals : [];
+                      const isOpen = !!openGoalSubs[g.id];
+                      const doneSubs = subs.filter((s) => s.done).length;
+                      return (
+                        <div key={g.id} className={`p-4 rounded-2xl border space-y-2.5 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5">
+                              <button onClick={() => toggleGoalComplete(g)} className={`w-6 h-6 mt-0.5 rounded-lg border flex items-center justify-center shrink-0 ${g.completed ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-500' : 'border-slate-300 bg-white'}`}>{g.completed && <Check className="w-4 h-4" />}</button>
+                              <div>
+                                <p className={`font-bold text-sm ${g.completed ? 'line-through opacity-75' : ''}`}>{g.title}</p>
+                                <p className="text-[11px] opacity-60">{g.category} • {Number(g.progress) || 0}٪</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button onClick={() => setShareCard({ title: g.title, badge: `${g.progress}٪ پیشرفت هدف`, subtitle: g.category })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="اشتراک‌گذاری در استوری"><Share2 className="w-4 h-4" /></button>
+                              <button onClick={() => openEditGoal(g)} className="p-1 text-slate-400"><Edit3 className="w-4 h-4" /></button>
+                              <button onClick={() => setGoals((p) => p.filter((x) => x.id !== g.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1">
-                            <button onClick={() => setShareCard({ title: g.title, badge: `${g.progress}٪ پیشرفت هدف`, subtitle: g.category })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="اشتراک‌گذاری در استوری"><Share2 className="w-4 h-4" /></button>
-                            <button onClick={() => openEditGoal(g)} className="p-1 text-slate-400"><Edit3 className="w-4 h-4" /></button>
-                            <button onClick={() => setGoals((p) => p.filter((x) => x.id !== g.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+
+                          <div className={`h-2 rounded-full overflow-hidden ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full bg-indigo-600 rounded-full transition-all" style={{ width: `${Math.min(100, Number(g.progress) || 0)}%` }} /></div>
+
+                          {/* بخش کشویی زیرهدف‌های چندتایی */}
+                          <div className={`rounded-xl border overflow-hidden ${dark ? 'border-slate-700 bg-slate-900/40' : 'border-slate-200 bg-white'}`}>
+                            <button type="button" onClick={() => setOpenGoalSubs((p) => ({ ...p, [g.id]: !p[g.id] }))} className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold">
+                              <span>زیرهدف‌ها ({doneSubs.toLocaleString('fa-IR')}/{subs.length.toLocaleString('fa-IR')})</span>
+                              <ChevronDown className={`w-4 h-4 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {isOpen && (
+                              <div className={`px-3 pb-3 pt-2 border-t space-y-2 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
+                                {subs.length === 0 ? (
+                                  <p className="text-[11px] opacity-50">هنوز زیرهدفی اضافه نشده است.</p>
+                                ) : (
+                                  <div className="space-y-1.5">
+                                    {subs.map((sub) => (
+                                      <div key={sub.id} className="flex items-center justify-between gap-2 text-xs">
+                                        <button type="button" onClick={() => toggleSubGoal(g.id, sub.id)} className="flex items-center gap-2 flex-1 text-right">
+                                          <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${sub.done ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300'}`}>
+                                            {sub.done && <Check className="w-3 h-3" />}
+                                          </div>
+                                          <span className={sub.done ? 'line-through opacity-50' : ''}>{sub.title}</span>
+                                        </button>
+                                        <button type="button" onClick={() => removeSubGoalFromCard(g.id, sub.id)} className="p-0.5 text-rose-500 hover:bg-rose-500/10 rounded"><X className="w-3.5 h-3.5" /></button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              value={quickSubGoalInputs[g.id] || ''}
+                              onChange={(e) => setQuickSubGoalInputs((p) => ({ ...p, [g.id]: e.target.value }))}
+                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addQuickSubGoal(g.id); } }}
+                              placeholder="افزودن زیرهدف جدید..."
+                              className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}
+                            />
+                            <button type="button" onClick={() => addQuickSubGoal(g.id)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">تأیید</button>
                           </div>
                         </div>
-                        <div className={`h-2 rounded-full overflow-hidden mb-2 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full bg-indigo-600 rounded-full" style={{ width: `${Math.min(100, Number(g.progress) || 0)}%` }} /></div>
-                        <div className="flex items-center gap-1.5 mt-2">
-                          <input value={quickSubGoalInputs[g.id] || ''} onChange={(e) => setQuickSubGoalInputs((p) => ({ ...p, [g.id]: e.target.value }))} placeholder="افزودن زیرهدف..." className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`} />
-                          <button type="button" onClick={() => addQuickSubGoal(g.id)} className="px-2.5 py-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 text-[11px] font-bold">+</button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               ) : (
@@ -1494,25 +1736,84 @@ export default function App() {
                     {challenges.map((c) => {
                       const logsMap = c.logs || {};
                       const todayVal = logsMap[todayKey];
-                      const successDays = Object.values(logsMap).filter((v) => (c.mode === 'avoid' ? v === 'pass' : typeof v === 'number' && v <= Number(c.dailyLimitMin))).length;
-                      const pct = Math.min(100, Math.round((successDays / (Number(c.targetDays) || 1)) * 100));
+                      const targetDays = Number(c.targetDays) || 30;
+                      const startKey = c.startDate || todayKey;
+                      const blocks = Array.from({ length: targetDays }, (_, idx) => {
+                        const dKey = addDaysToKey(startKey, idx);
+                        const val = logsMap[dKey];
+                        let status = 'empty';
+                        if (val !== undefined) {
+                          const ok = c.mode === 'avoid' ? val === 'pass' : typeof val === 'number' && val <= Number(c.dailyLimitMin);
+                          status = ok ? 'pass' : 'fail';
+                        } else if (dKey < todayKey) {
+                          status = 'missed';
+                        }
+                        return { dKey, dayNum: idx + 1, status, val };
+                      });
+                      const successDays = blocks.filter((b) => b.status === 'pass').length;
                       return (
-                        <div key={c.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                          <div className="flex items-start justify-between gap-2 mb-2">
-                            <div><p className="font-bold text-sm">{c.title}</p><p className="text-[11px] opacity-60">{successDays} از {c.targetDays} روز موفق</p></div>
+                        <div key={c.id} className={`p-4 rounded-2xl border space-y-3 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-sm">{c.title}</p>
+                              <p className="text-[11px] opacity-60">
+                                {successDays.toLocaleString('fa-IR')} از {targetDays.toLocaleString('fa-IR')} روز موفق
+                                {c.mode === 'limit' ? ` • سقف: ${c.dailyLimitMin} دقیقه` : ''}
+                              </p>
+                            </div>
                             <div className="flex items-center gap-1">
-                              <button onClick={() => setShareCard({ title: c.title, badge: `${successDays} روز استمرار 🔥`, subtitle: `چالش ${c.targetDays} روزه` })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="کارت استوری اینستاگرام"><Share2 className="w-4 h-4" /></button>
+                              <button onClick={() => setShareCard({ title: c.title, badge: `${successDays} روز استمرار 🔥`, subtitle: `چالش ${targetDays} روزه` })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="کارت استوری اینستاگرام"><Share2 className="w-4 h-4" /></button>
                               <button onClick={() => setChallenges((p) => p.filter((x) => x.id !== c.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
                             </div>
                           </div>
-                          <div className={`h-2 rounded-full overflow-hidden mb-3 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} /></div>
+
+                          {/* نمایش بلوکی ۳۰ روزه (سبز = موفق، قرمز = لغزش/بیشتر از سقف) */}
+                          <div className="grid grid-cols-10 gap-1">
+                            {blocks.map((b) => {
+                              const cls =
+                                b.status === 'pass'
+                                  ? 'bg-emerald-500 border-emerald-500 text-white'
+                                  : b.status === 'fail'
+                                  ? 'bg-rose-500 border-rose-500 text-white'
+                                  : b.status === 'missed'
+                                  ? 'bg-rose-500/25 border-rose-500/40'
+                                  : dark
+                                  ? 'bg-slate-700/60 border-slate-600'
+                                  : 'bg-white border-slate-200';
+                              return (
+                                <div key={b.dKey} title={`روز ${b.dayNum} (${formatPersianDate(b.dKey, { day: 'numeric', month: 'short' })})`} className={`h-6 rounded-md border flex items-center justify-center text-[9px] font-bold ${cls}`}>
+                                  {b.dayNum}
+                                </div>
+                              );
+                            })}
+                          </div>
+
                           {c.mode === 'avoid' ? (
                             <div className="grid grid-cols-2 gap-2">
                               <button onClick={() => logChallengeDay(c.id, 'pass')} className={`py-2 rounded-xl text-xs font-bold border ${todayVal === 'pass' ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>امروز موفق بودم</button>
                               <button onClick={() => logChallengeDay(c.id, 'fail')} className={`py-2 rounded-xl text-xs font-bold border ${todayVal === 'fail' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>لغزش داشتم</button>
                             </div>
                           ) : (
-                            <input type="number" min="0" placeholder="دقیقه مصرف امروز..." value={typeof todayVal === 'number' ? todayVal : ''} onChange={(e) => logChallengeDay(c.id, Number(e.target.value) || 0)} className={inputCls} />
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                min="0"
+                                placeholder={`مصرف امروز (دقیقه، سقف ${c.dailyLimitMin})`}
+                                value={challengeMinuteInputs[c.id] ?? (typeof todayVal === 'number' ? todayVal : '')}
+                                onChange={(e) => setChallengeMinuteInputs((p) => ({ ...p, [c.id]: e.target.value }))}
+                                className={inputCls}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const min = Number(challengeMinuteInputs[c.id] ?? 0);
+                                  logChallengeDay(c.id, min);
+                                }}
+                                className="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0"
+                              >
+                                ثبت امروز
+                              </button>
+                            </div>
                           )}
                         </div>
                       );
@@ -1535,8 +1836,9 @@ export default function App() {
         </div>
       </main>
 
+      {/* منوی پایین خلوت (۵ آیکون اصلی) */}
       <nav className={`lg:hidden fixed bottom-0 inset-x-0 z-40 border-t px-2 py-2 flex items-center justify-around backdrop-blur-lg ${dark ? 'bg-slate-900/95 border-slate-800' : 'bg-white/95 border-slate-200'}`}>
-        {navItems.map((item) => {
+        {bottomNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
@@ -1548,13 +1850,13 @@ export default function App() {
         })}
       </nav>
 
-      {/* کارت استوری اینستاگرام (ابعاد 9:16) */}
+      {/* کارت استوری اینستاگرام */}
       {shareCard && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" dir="rtl">
           <div className="w-full max-w-xs space-y-3">
             <div className="aspect-[9/16] rounded-3xl p-6 flex flex-col justify-between bg-gradient-to-br from-indigo-600 via-purple-600 to-emerald-500 text-white shadow-2xl border border-white/20">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold tracking-wide bg-white/20 px-3 py-1 rounded-full">Life OS</span>
+                <span className="text-xs font-extrabold tracking-wide bg-white/20 px-3 py-1 rounded-full">زروان</span>
                 <span className="text-[11px] opacity-85">{formatPersianDate(todayKey, { day: 'numeric', month: 'long' })}</span>
               </div>
               <div className="text-center space-y-4">
@@ -1563,7 +1865,7 @@ export default function App() {
                 <h3 className="text-2xl font-extrabold leading-snug">{shareCard.title}</h3>
                 <span className="inline-block px-4 py-2 rounded-2xl bg-white text-indigo-700 font-extrabold text-sm shadow">{shareCard.badge}</span>
               </div>
-              <p className="text-center text-[11px] opacity-80">ساخته‌شده با پلنر شخصی من ✨</p>
+              <p className="text-center text-[11px] opacity-80">ساخته‌شده با پلنر زروان ✨</p>
             </div>
             <button onClick={() => setShareCard(null)} className="w-full py-2.5 rounded-2xl bg-white text-slate-900 font-bold text-xs">بستن (از کارت اسکرین‌شات بگیرید)</button>
           </div>
@@ -1581,20 +1883,27 @@ export default function App() {
         </div>
       )}
 
-      {/* مودال یادآور جدید */}
-      <Modal open={modal.type === 'reminder'} onClose={() => setModal({ type: null, item: null })} title="افزودن یادآور یا تولد" dark={dark}>
+      {/* مودال یادآور دقیق سر ساعت */}
+      <Modal open={modal.type === 'reminder'} onClose={() => setModal({ type: null, item: null })} title="افزودن یادآور دقیق" dark={dark}>
         <form onSubmit={saveReminder} className="space-y-4">
           <input required value={reminderForm.title} onChange={(e) => setReminderForm({ ...reminderForm, title: e.target.value })} placeholder="مثلاً تولد علی، تماس با فلانی..." className={inputCls} />
           <div>
             <label className="block text-xs font-bold mb-1.5">تاریخ شمسی</label>
             <PersianDatePicker value={reminderForm.date} onChange={(v) => setReminderForm({ ...reminderForm, date: v })} dark={dark} />
           </div>
-          <input value={reminderForm.time} onChange={(e) => setReminderForm({ ...reminderForm, time: e.target.value })} placeholder="ساعت (اختیاری، مثلاً ۱۷:۰۰)" className={inputCls} />
+          <div>
+            <label className="block text-xs font-bold mb-1.5">ساعت دقیق نوتیفیکیشن</label>
+            <input type="time" required value={reminderForm.time} onChange={(e) => setReminderForm({ ...reminderForm, time: e.target.value })} className={inputCls} />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-bold">
+            <input type="checkbox" checked={reminderForm.daily} onChange={(e) => setReminderForm({ ...reminderForm, daily: e.target.checked })} />
+            تکرار روزانه در همین ساعت
+          </label>
           <label className="flex items-center gap-2 text-xs font-bold">
             <input type="checkbox" checked={reminderForm.repeatYearly} onChange={(e) => setReminderForm({ ...reminderForm, repeatYearly: e.target.checked })} />
             تکرار سالانه (مناسب برای تولدها)
           </label>
-          <button type="submit" className="w-full py-3 rounded-xl bg-amber-500 text-white text-sm font-bold">ثبت یادآور</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-amber-500 text-white text-sm font-bold">ثبت و زمان‌بندی یادآور</button>
         </form>
       </Modal>
 
@@ -1602,6 +1911,10 @@ export default function App() {
         <form onSubmit={saveMed} className="space-y-4">
           <input required value={medForm.name} onChange={(e) => setMedForm({ ...medForm, name: e.target.value })} placeholder="نام دارو یا مکمل" className={inputCls} />
           <input value={medForm.dose} onChange={(e) => setMedForm({ ...medForm, dose: e.target.value })} placeholder="مقدار / دوز (اختیاری)" className={inputCls} />
+          <div>
+            <label className="block text-xs font-bold mb-1.5">ساعت یادآور مصرف (اختیاری)</label>
+            <input type="time" value={medForm.time} onChange={(e) => setMedForm({ ...medForm, time: e.target.value })} className={inputCls} />
+          </div>
           <div className="grid grid-cols-3 gap-2">
             {TIME_SLOTS.map((s) => (<button type="button" key={s.id} onClick={() => setMedForm({ ...medForm, slot: s.id })} className={`py-2.5 rounded-xl border text-xs font-bold ${medForm.slot === s.id ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{s.label}</button>))}
           </div>
@@ -1609,14 +1922,32 @@ export default function App() {
         </form>
       </Modal>
 
+      {/* مودال روتین با دسته‌بندی‌های ماندگار و رنگی */}
       <Modal open={modal.type === 'routine'} onClose={() => setModal({ type: null, item: null })} title="روتین" dark={dark}>
         <form onSubmit={saveRoutine} className="space-y-4">
           <input required value={routineForm.title} onChange={(e) => setRoutineForm({ ...routineForm, title: e.target.value })} placeholder="عنوان روتین" className={inputCls} />
           <div className="grid grid-cols-2 gap-3">
-            <input value={routineForm.time} onChange={(e) => setRoutineForm({ ...routineForm, time: e.target.value })} placeholder="ساعت" className={inputCls} />
+            <input type="time" value={routineForm.time} onChange={(e) => setRoutineForm({ ...routineForm, time: e.target.value })} className={inputCls} />
             <select value={Number(routineForm.hours) || 1} onChange={(e) => setRoutineForm({ ...routineForm, hours: Number(e.target.value) })} className={inputCls}>{DURATION_OPTIONS.filter((o) => o.value > 0).map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}</select>
           </div>
-          <input value={routineForm.category} onChange={(e) => setRoutineForm({ ...routineForm, category: e.target.value })} placeholder="دسته‌بندی" className={inputCls} />
+          <div className="space-y-2">
+            <label className="block text-xs font-bold">دسته‌بندی (انتخاب یا ساخت جدید)</label>
+            <div className="flex flex-wrap gap-1.5">
+              {routineCategories.map((cat) => {
+                const selected = routineForm.category === cat.name;
+                return (
+                  <button type="button" key={cat.name} onClick={() => setRoutineForm({ ...routineForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border transition">
+                    {cat.name}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 pt-1">
+              <input value={newRoutineCatName} onChange={(e) => setNewRoutineCatName(e.target.value)} placeholder="دسته جدید..." className="flex-1 px-2.5 py-1.5 rounded-xl border text-xs bg-transparent border-slate-300 dark:border-slate-700" />
+              <input type="color" value={newRoutineCatColor} onChange={(e) => setNewRoutineCatColor(e.target.value)} className="w-8 h-8 rounded-lg border-0 cursor-pointer" />
+              <button type="button" onClick={addRoutineCategory} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ افزودن</button>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-1.5">{DAYS_OF_WEEK.map((d) => { const selected = routineForm.days.includes(d); return (<button type="button" key={d} onClick={() => setRoutineForm((prev) => ({ ...prev, days: selected ? prev.days.filter((x) => x !== d) : [...prev.days, d] }))} className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${selected ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{d}</button>); })}</div>
           <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
         </form>
@@ -1639,6 +1970,7 @@ export default function App() {
         </form>
       </Modal>
 
+      {/* مودال تراکنش با دسته‌بندی‌های ماندگار و رنگی */}
       <Modal open={modal.type === 'trx'} onClose={() => setModal({ type: null, item: null })} title="تراکنش" dark={dark}>
         <form onSubmit={saveTrx} className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
@@ -1646,7 +1978,24 @@ export default function App() {
             <button type="button" onClick={() => setTrxForm({ ...trxForm, type: 'expense' })} className={`py-2.5 rounded-xl border text-xs font-bold ${trxForm.type === 'expense' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>هزینه</button>
           </div>
           <input type="number" required min="1" value={trxForm.amount} onChange={(e) => setTrxForm({ ...trxForm, amount: e.target.value })} placeholder="مبلغ (تومان)" className={inputCls} />
-          <input value={trxForm.category} onChange={(e) => setTrxForm({ ...trxForm, category: e.target.value })} placeholder="دسته‌بندی" className={inputCls} />
+          <div className="space-y-2">
+            <label className="block text-xs font-bold">دسته‌بندی مالی</label>
+            <div className="flex flex-wrap gap-1.5">
+              {financeCategories.map((cat) => {
+                const selected = trxForm.category === cat.name;
+                return (
+                  <button type="button" key={cat.name} onClick={() => setTrxForm({ ...trxForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border transition">
+                    {cat.name}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 pt-1">
+              <input value={newFinanceCatName} onChange={(e) => setNewFinanceCatName(e.target.value)} placeholder="دسته مالی جدید..." className="flex-1 px-2.5 py-1.5 rounded-xl border text-xs bg-transparent border-slate-300 dark:border-slate-700" />
+              <input type="color" value={newFinanceCatColor} onChange={(e) => setNewFinanceCatColor(e.target.value)} className="w-8 h-8 rounded-lg border-0 cursor-pointer" />
+              <button type="button" onClick={addFinanceCategory} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ افزودن</button>
+            </div>
+          </div>
           <input value={trxForm.note} onChange={(e) => setTrxForm({ ...trxForm, note: e.target.value })} placeholder="توضیح" className={inputCls} />
           <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
         </form>
@@ -1663,7 +2012,13 @@ export default function App() {
 
       <Modal open={modal.type === 'budget'} onClose={() => setModal({ type: null, item: null })} title="بودجه پاکتی" dark={dark}>
         <form onSubmit={saveBudget} className="space-y-4">
-          <input required value={budgetForm.category} onChange={(e) => setBudgetForm({ ...budgetForm, category: e.target.value })} placeholder="دسته‌بندی" className={inputCls} />
+          <div className="flex flex-wrap gap-1.5">
+            {financeCategories.map((cat) => (
+              <button type="button" key={cat.name} onClick={() => setBudgetForm({ ...budgetForm, category: cat.name })} style={budgetForm.category === cat.name ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border">
+                {cat.name}
+              </button>
+            ))}
+          </div>
           <input type="number" required min="1" value={budgetForm.limit} onChange={(e) => setBudgetForm({ ...budgetForm, limit: e.target.value })} placeholder="سقف ماهانه (تومان)" className={inputCls} />
           <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
         </form>
@@ -1693,6 +2048,9 @@ export default function App() {
             <button type="button" onClick={() => setChallengeForm({ ...challengeForm, mode: 'limit' })} className={`py-2.5 rounded-xl border text-xs font-bold ${challengeForm.mode === 'limit' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>سقف مصرف</button>
           </div>
           <input type="number" min="1" value={challengeForm.targetDays} onChange={(e) => setChallengeForm({ ...challengeForm, targetDays: e.target.value })} placeholder="تعداد روز" className={inputCls} />
+          {challengeForm.mode === 'limit' && (
+            <input type="number" min="1" value={challengeForm.dailyLimitMin} onChange={(e) => setChallengeForm({ ...challengeForm, dailyLimitMin: e.target.value })} placeholder="سقف مجاز روزانه (دقیقه)" className={inputCls} />
+          )}
           <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
         </form>
       </Modal>
