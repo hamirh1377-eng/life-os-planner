@@ -28,7 +28,14 @@ const DATA_KEYS = [
   'lifeos_public_v1_budgets',
   'lifeos_public_v1_reminders',
   'lifeos_public_v1_note_images',
+  'zurvan_routine_categories',
+  'zurvan_finance_categories',
+  'zurvan_water_logs',
+  'zurvan_water_target',
+  'zurvan_weighted_mode',
 ];
+
+const LAST_SYNC_KEY = 'zurvan_last_cloud_sync';
 
 function collectLocalData() {
   const payload = {};
@@ -64,6 +71,11 @@ function clearLocalData() {
       // ignore
     }
   });
+  try {
+    localStorage.removeItem(LAST_SYNC_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export default function CloudSync({ dark }) {
@@ -104,6 +116,11 @@ export default function CloudSync({ dark }) {
       setErrorMsg('خطا در ذخیره اطلاعات: ' + error.message);
       setSyncStatus('');
     } else {
+      try {
+        localStorage.setItem(LAST_SYNC_KEY, JSON.stringify(Date.now()));
+      } catch {
+        // ignore
+      }
       setSyncStatus('اطلاعات با موفقیت روی ابر ذخیره شد ✓');
     }
   };
@@ -126,6 +143,11 @@ export default function CloudSync({ dark }) {
     }
     if (data?.data && Object.keys(data.data).length > 0) {
       applyRemoteData(data.data);
+      try {
+        localStorage.setItem(LAST_SYNC_KEY, JSON.stringify(Date.now()));
+      } catch {
+        // ignore
+      }
       setSyncStatus('دریافت شد! صفحه در حال به‌روزرسانی است...');
       setTimeout(() => window.location.reload(), 700);
     } else {
@@ -174,7 +196,6 @@ export default function CloudSync({ dark }) {
     setErrorMsg('');
     setSyncStatus('در حال پاک‌سازی کامل داده‌ها...');
 
-    // حذف ردیف کاربر از دیتابیس ابری
     const { error } = await supabase.from('user_data').delete().eq('user_id', user.id);
 
     if (error) {
@@ -184,7 +205,6 @@ export default function CloudSync({ dark }) {
       return;
     }
 
-    // پاک‌سازی کامل حافظه دستگاه و خروج از حساب
     clearLocalData();
     await supabase.auth.signOut();
     setUser(null);
@@ -217,12 +237,12 @@ export default function CloudSync({ dark }) {
               </>
             )}
           </h3>
-          <button onClick={() => { setOpen(false); setView('main'); }} className="p-1.5 rounded-xl hover:bg-slate-500/10">
+          <button onClick={() => { setOpen(false); setView('main'); }} className="p-1.5 rounded-xl hover:bg-slate-500/10 active:scale-95 transition">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* ===== صفحه حریم خصوصی و قوانین (الزام کافه‌بازار) ===== */}
+        {/* ===== صفحه حریم خصوصی و قوانین ===== */}
         {view === 'privacy' && (
           <div className="space-y-3 text-xs leading-relaxed">
             <div className={`p-3.5 rounded-2xl border space-y-2 ${dark ? 'bg-slate-800/60 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
@@ -240,7 +260,7 @@ export default function CloudSync({ dark }) {
             </div>
             <button
               onClick={() => setView('main')}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+              className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition"
             >
               متوجه شدم / بازگشت
             </button>
@@ -258,14 +278,14 @@ export default function CloudSync({ dark }) {
               <button
                 disabled={loading}
                 onClick={() => setView('main')}
-                className={`py-2.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700' : 'border-slate-200'}`}
+                className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${dark ? 'border-slate-700' : 'border-slate-200'}`}
               >
                 انصراف
               </button>
               <button
                 disabled={loading}
                 onClick={handleDeleteAccountData}
-                className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50"
+                className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold active:scale-95 transition disabled:opacity-50"
               >
                 {loading ? 'در حال حذف...' : 'بله، همه را حذف کن'}
               </button>
@@ -282,20 +302,26 @@ export default function CloudSync({ dark }) {
                   <button
                     type="button"
                     onClick={() => { setMode('login'); setErrorMsg(''); setSyncStatus(''); }}
-                    className={`py-2 rounded-xl text-xs font-bold border ${mode === 'login' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
+                    className={`py-2 rounded-xl text-xs font-bold border active:scale-95 transition ${mode === 'login' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
                   >
                     ورود
                   </button>
                   <button
                     type="button"
                     onClick={() => { setMode('signup'); setErrorMsg(''); setSyncStatus(''); }}
-                    className={`py-2 rounded-xl text-xs font-bold border ${mode === 'signup' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
+                    className={`py-2 rounded-xl text-xs font-bold border active:scale-95 transition ${mode === 'signup' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 text-slate-300' : 'border-slate-200 text-slate-600'}`}
                   >
                     ساخت حساب
                   </button>
                 </div>
                 <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ایمیل" className={inputCls} dir="ltr" />
                 <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="رمز عبور (حداقل ۶ کاراکتر)" className={inputCls} dir="ltr" />
+
+                {/* پیام هشدار عدم امکان بازیابی رمز عبور */}
+                <div className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 leading-relaxed ${dark ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                  <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <span>لطفاً در انتخاب و نگهداری رمز عبور دقت کنید؛ در حال حاضر امکان بازیابی رمز فراموش‌شده وجود ندارد.</span>
+                </div>
 
                 {mode === 'signup' && (
                   <label className="flex items-start gap-2 text-[11px] leading-relaxed cursor-pointer">
@@ -320,7 +346,7 @@ export default function CloudSync({ dark }) {
 
                 {errorMsg && <p className="text-xs text-rose-500 font-bold">{errorMsg}</p>}
                 {syncStatus && <p className="text-xs text-emerald-500 font-bold">{syncStatus}</p>}
-                <button disabled={loading} type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold transition disabled:opacity-50">
+                <button disabled={loading} type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold active:scale-95 transition disabled:opacity-50">
                   {loading ? 'لطفاً صبر کنید...' : mode === 'login' ? 'ورود به حساب' : 'ثبت‌نام'}
                 </button>
               </form>
@@ -338,14 +364,14 @@ export default function CloudSync({ dark }) {
                   <button
                     disabled={loading}
                     onClick={() => uploadToCloud()}
-                    className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
                   >
                     <Cloud className="w-4 h-4" /> ارسال به ابر
                   </button>
                   <button
                     disabled={loading}
                     onClick={() => downloadFromCloud()}
-                    className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition disabled:opacity-50"
                   >
                     <RefreshCw className="w-4 h-4" /> دریافت از ابر
                   </button>
@@ -354,13 +380,13 @@ export default function CloudSync({ dark }) {
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <button
                     onClick={() => setView('privacy')}
-                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> حریم خصوصی
                   </button>
                   <button
                     onClick={handleLogout}
-                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 text-amber-500 ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
+                    className={`py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1 text-amber-500 active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}
                   >
                     <LogOut className="w-3.5 h-3.5" /> خروج از حساب
                   </button>
@@ -368,7 +394,7 @@ export default function CloudSync({ dark }) {
 
                 <button
                   onClick={() => setView('deleteConfirm')}
-                  className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 text-rose-500 ${dark ? 'border-rose-500/30 hover:bg-rose-500/10' : 'border-rose-200 hover:bg-rose-50'}`}
+                  className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 text-rose-500 active:scale-95 transition ${dark ? 'border-rose-500/30 hover:bg-rose-500/10' : 'border-rose-200 hover:bg-rose-50'}`}
                 >
                   <Trash2 className="w-3.5 h-3.5" /> حذف حساب کاربری و پاک‌سازی داده‌ها
                 </button>
@@ -379,7 +405,7 @@ export default function CloudSync({ dark }) {
               <button
                 type="button"
                 onClick={() => setView('privacy')}
-                className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 ${dark ? 'border-slate-700 text-slate-400 hover:bg-slate-800' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}
+                className={`w-full py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 active:scale-95 transition ${dark ? 'border-slate-700 text-slate-400 hover:bg-slate-800' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`}
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /> مطالعه حریم خصوصی و قوانین استفاده
               </button>
@@ -394,7 +420,7 @@ export default function CloudSync({ dark }) {
     <>
       <button
         onClick={() => { setOpen(true); setView('main'); }}
-        className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+        className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold active:scale-95 transition ${
           user
             ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-500'
             : dark
