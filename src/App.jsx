@@ -45,9 +45,12 @@ import {
   Share2,
   Users,
   Menu,
+  Droplets,
+  Lock,
+  Star,
+  Cloud,
 } from 'lucide-react';
 import CloudSync from './CloudSync';
-import Together from './Together';
 
 const DAYS_OF_WEEK = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنجشنبه', 'جمعه'];
 const JALALI_MONTHS = [
@@ -77,6 +80,12 @@ const DURATION_OPTIONS = [
   { value: 8, label: '۸ ساعت' },
   { value: 10, label: '۱۰ ساعت' },
   { value: 12, label: '۱۲ ساعت' },
+];
+
+const WEIGHT_OPTIONS = [
+  { value: 1, label: 'سبک (۱)', short: '۱★' },
+  { value: 2, label: 'معمولی (۲)', short: '۲★' },
+  { value: 3, label: 'کلیدی (۳)', short: '۳★' },
 ];
 
 const CHART_COLORS = [
@@ -118,6 +127,11 @@ const STORAGE_KEYS = {
   noteImages: 'lifeos_public_v1_note_images',
   routineCategories: 'zurvan_routine_categories',
   financeCategories: 'zurvan_finance_categories',
+  waterLogs: 'zurvan_water_logs',
+  waterTarget: 'zurvan_water_target',
+  weightedMode: 'zurvan_weighted_mode',
+  lastCloudSync: 'zurvan_last_cloud_sync',
+  cloudRemindDismissed: 'zurvan_cloud_remind_dismissed',
 };
 
 const div = (a, b) => Math.floor(a / b);
@@ -169,6 +183,12 @@ const getPersianDayName = (date = new Date()) => ['یکشنبه', 'دوشنبه'
 const formatPersianDate = (dateKey, opts = { dateStyle: 'full' }) => { try { return new Intl.DateTimeFormat('fa-IR', opts).format(parseDateKey(dateKey)); } catch { return dateKey; } };
 const formatCurrency = (val) => (Number(val) || 0).toLocaleString('fa-IR');
 
+// انتقال خودکار موارد تیک‌خورده به انتهای لیست با حفظ ترتیب داخلی
+const sortDoneToBottom = (arr, isDoneFn) => [
+  ...arr.filter((item) => !isDoneFn(item)),
+  ...arr.filter((item) => isDoneFn(item)),
+];
+
 function useLocalStorage(key, initialValue) {
   const [state, setState] = useState(() => {
     try { const saved = localStorage.getItem(key); return saved ? JSON.parse(saved) : initialValue; } catch { return initialValue; }
@@ -196,7 +216,7 @@ function PersianDatePicker({ value, onChange, dark, allowClear = false, compact 
 
   if (allowClear && !value) {
     return (
-      <button type="button" onClick={() => onChange(getTodayKey())} className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${dark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+      <button type="button" onClick={() => onChange(getTodayKey())} className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition-all duration-150 ${dark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
         <Calendar className="w-4 h-4" /> انتخاب تاریخ شمسی
       </button>
     );
@@ -214,7 +234,7 @@ function PersianDatePicker({ value, onChange, dark, allowClear = false, compact 
         {years.map((y) => (<option key={y} value={y}>{y.toLocaleString('fa-IR').replace(/٬/g, '')}</option>))}
       </select>
       {allowClear && value && (
-        <button type="button" onClick={() => onChange('')} className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10" title="حذف تاریخ">
+        <button type="button" onClick={() => onChange('')} className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 active:scale-95 transition" title="حذف تاریخ">
           <X className="w-4 h-4" />
         </button>
       )}
@@ -229,7 +249,7 @@ function Modal({ open, onClose, title, children, dark }) {
       <div className={`w-full sm:max-w-md rounded-t-3xl sm:rounded-2xl shadow-2xl border max-h-[90vh] overflow-y-auto transition-all ${dark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-900'}`}>
         <div className={`flex items-center justify-between px-5 py-4 border-b sticky top-0 z-10 ${dark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'}`}>
           <h3 className="font-bold text-base">{title}</h3>
-          <button onClick={onClose} className={`p-1.5 rounded-xl transition ${dark ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-100 text-slate-500'}`}><X className="w-5 h-5" /></button>
+          <button onClick={onClose} className={`p-1.5 rounded-xl active:scale-95 transition ${dark ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-100 text-slate-500'}`}><X className="w-5 h-5" /></button>
         </div>
         <div className="p-5">{children}</div>
       </div>
@@ -246,7 +266,7 @@ function EmptyState({ icon: Icon, title, description, actionLabel, onAction, dar
       <p className="font-semibold text-sm mb-1">{title}</p>
       <p className={`text-xs max-w-xs mb-4 leading-relaxed ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{description}</p>
       {actionLabel && onAction && (
-        <button onClick={onAction} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 active:scale-95 transition dark:bg-indigo-600 dark:hover:bg-indigo-500">
+        <button onClick={onAction} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 active:scale-95 transition-all duration-150 dark:bg-indigo-600 dark:hover:bg-indigo-500">
           <Plus className="w-4 h-4" />{actionLabel}
         </button>
       )}
@@ -254,19 +274,132 @@ function EmptyState({ icon: Icon, title, description, actionLabel, onAction, dar
   );
 }
 
-function PerformanceLineChart({ data, dark }) {
+// ===== ویجت مینیاتوری لیوان آب (ثبت دوکلیکی + انیمیشن پر شدن) =====
+function MiniWaterWidget({ count, target, onAdd, onDecrement, onChangeTarget, dark }) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [editTargetOpen, setEditTargetOpen] = useState(false);
+  const timerRef = useRef(null);
+
+  const pct = Math.min(100, Math.round((count / Math.max(1, target)) * 100));
+
+  useEffect(() => {
+    if (confirmOpen) {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setConfirmOpen(false), 4000);
+    }
+    return () => clearTimeout(timerRef.current);
+  }, [confirmOpen]);
+
+  return (
+    <div className="relative flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={() => {
+          setEditTargetOpen(false);
+          setConfirmOpen((v) => !v);
+        }}
+        title="ثبت مصرف آب روزانه"
+        className={`relative flex items-center gap-2 px-2.5 py-1.5 rounded-xl border active:scale-95 transition-all duration-150 ${
+          dark ? 'border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20' : 'border-sky-200 bg-sky-50 hover:bg-sky-100'
+        }`}
+      >
+        {/* لیوان آب با انیمیشن پر شدن */}
+        <div className={`relative w-5 h-6 rounded-b-md rounded-t-sm border-2 overflow-hidden shrink-0 ${dark ? 'border-sky-400/80 bg-slate-900' : 'border-sky-500 bg-white'}`}>
+          <div
+            className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-sky-500 to-cyan-400 transition-all duration-500 ease-out"
+            style={{ height: `${pct}%` }}
+          />
+          <Droplets className="w-3 h-3 absolute inset-0 m-auto text-sky-600/40 dark:text-white/40 pointer-events-none" />
+        </div>
+        <div className="text-right leading-tight">
+          <span className="text-xs font-extrabold text-sky-600 dark:text-sky-300 block">
+            {count.toLocaleString('fa-IR')}/{target.toLocaleString('fa-IR')}
+          </span>
+          <span className="text-[9px] opacity-65 block">لیوان آب</span>
+        </div>
+      </button>
+
+      {/* کلیک دوم برای تایید ثبت (ضد لمس اشتباه) */}
+      {confirmOpen && (
+        <div className={`flex items-center gap-1 px-2 py-1 rounded-xl border shadow-sm animate-fade-in ${dark ? 'bg-slate-800 border-sky-500/40' : 'bg-white border-sky-200'}`}>
+          <button
+            type="button"
+            onClick={() => {
+              onAdd();
+              setConfirmOpen(false);
+            }}
+            className="px-2 py-1 rounded-lg bg-sky-500 text-white text-[11px] font-bold hover:bg-sky-600 active:scale-95 transition"
+          >
+            +۱ ✓
+          </button>
+          {count > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                onDecrement();
+                setConfirmOpen(false);
+              }}
+              className="px-1.5 py-1 rounded-lg bg-slate-500/15 text-[11px] font-bold hover:bg-slate-500/25 active:scale-95 transition"
+              title="کاهش ۱ لیوان"
+            >
+              -۱
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setConfirmOpen(false);
+              setEditTargetOpen((v) => !v);
+            }}
+            className="px-1.5 py-1 rounded-lg text-[10px] opacity-70 hover:opacity-100"
+            title="تنظیم هدف روزانه"
+          >
+            هدف
+          </button>
+        </div>
+      )}
+
+      {/* تنظیم سریع تعداد لیوان هدف */}
+      {editTargetOpen && (
+        <div className={`absolute left-0 top-11 z-30 p-2 rounded-xl border shadow-lg flex items-center gap-1 ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
+          {[6, 8, 10, 12].map((num) => (
+            <button
+              key={num}
+              type="button"
+              onClick={() => {
+                onChangeTarget(num);
+                setEditTargetOpen(false);
+              }}
+              className={`px-2 py-1 rounded-lg text-xs font-bold active:scale-95 transition ${
+                target === num ? 'bg-sky-500 text-white' : dark ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700'
+              }`}
+            >
+              {num.toLocaleString('fa-IR')}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== نمودار ترکیبی گزارش‌ها: خط درصد پایبندی + میله‌ی کم‌رنگ حجم کار در پس‌زمینه =====
+function PerformanceLineChart({ data, dark, weightedMode }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
   if (!data || data.length === 0) return null;
 
-  const width = 680, height = 220, padX = 36, padTop = 18, padBottom = 34;
+  const width = 680, height = 225, padX = 36, padTop = 18, padBottom = 34;
   const chartW = width - padX * 2, chartH = height - padTop - padBottom;
 
-  const points = data.map((d, i) => ({
-    ...d,
-    x: padX + (data.length === 1 ? chartW / 2 : (i / (data.length - 1)) * chartW),
-    y: padTop + chartH - (Math.min(100, Math.max(0, d.score)) / 100) * chartH,
-    i,
-  }));
+  const maxVol = Math.max(1, ...data.map((d) => d.volume || 0));
+  const barWidth = Math.max(6, Math.min(24, (chartW / Math.max(1, data.length)) * 0.52));
+
+  const points = data.map((d, i) => {
+    const x = padX + (data.length === 1 ? chartW / 2 : (i / (data.length - 1)) * chartW);
+    const y = padTop + chartH - (Math.min(100, Math.max(0, d.score)) / 100) * chartH;
+    const barH = ((d.volume || 0) / maxVol) * (chartH * 0.85);
+    return { ...d, x, y, barH, i };
+  });
 
   const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + chartH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + chartH).toFixed(1)} Z`;
@@ -275,26 +408,35 @@ function PerformanceLineChart({ data, dark }) {
   const prevPoint = points.length > 1 ? points[points.length - 2] : lastPoint;
   const isUp = lastPoint.score >= prevPoint.score;
   const strokeColor = isUp ? '#10b981' : '#f43f5e';
-  const active = hoveredIdx !== null ? points[hoveredIdx] : lastPoint;
+  const active = hoveredIdx !== null && points[hoveredIdx] ? points[hoveredIdx] : lastPoint;
 
   return (
     <div className="w-full">
       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
         <div>
-          <p className={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{formatPersianDate(active.dateKey, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+          <p className={`text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
+            {active.customTitle || formatPersianDate(active.dateKey, { weekday: 'short', day: 'numeric', month: 'short' })}
+          </p>
           <div className="flex items-baseline gap-2.5 flex-wrap">
             <span className="text-2xl font-extrabold">{active.score.toLocaleString('fa-IR')}٪</span>
-            <span className={`text-xs font-bold ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
-              روتین‌های اصلی: {active.routineDone}/{active.routineTotal}
+            <span className="text-xs font-bold text-indigo-500">
+              • حجم کار: {(active.volume || 0).toLocaleString('fa-IR')} {weightedMode ? 'امتیاز' : 'کار انجام‌شده'}
+            </span>
+            <span className={`text-[11px] font-bold ${isUp ? 'text-emerald-500' : 'text-rose-500'}`}>
+              (روتین: {active.routineDone.toLocaleString('fa-IR')}/{active.routineTotal.toLocaleString('fa-IR')})
             </span>
           </div>
+        </div>
+        <div className="flex items-center gap-3 text-[10px] opacity-75">
+          <span className="flex items-center gap-1"><span className="w-2.5 h-0.5 rounded-full inline-block" style={{ backgroundColor: strokeColor }} /> درصد پایبندی</span>
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-indigo-500/25 inline-block" /> حجم کار انجام‌شده</span>
         </div>
       </div>
       <div className="w-full overflow-x-auto">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full min-w-[320px] h-auto select-none">
           <defs>
             <linearGradient id="perfGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.32" />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.24" />
               <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
             </linearGradient>
           </defs>
@@ -307,13 +449,32 @@ function PerformanceLineChart({ data, dark }) {
               </g>
             );
           })}
-          <path d={areaPath} fill="url(#perfGrad)" />
-          <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+
+          {/* میله‌های کم‌رنگ حجم کار در پس‌زمینه */}
           {points.map((p, i) => {
             const isSelected = active.i === i;
-            const showLabel = data.length <= 10 || i === 0 || i === data.length - 1 || i % Math.ceil(data.length / 7) === 0;
             return (
-              <g key={p.dateKey} onMouseEnter={() => setHoveredIdx(i)} onClick={() => setHoveredIdx(i)} className="cursor-pointer">
+              <rect
+                key={`bar-${p.dateKey}-${i}`}
+                x={p.x - barWidth / 2}
+                y={padTop + chartH - p.barH}
+                width={barWidth}
+                height={Math.max(0, p.barH)}
+                rx="3"
+                fill={isSelected ? 'rgba(99, 102, 241, 0.35)' : dark ? 'rgba(99, 102, 241, 0.16)' : 'rgba(99, 102, 241, 0.14)'}
+                className="transition-all duration-200"
+              />
+            );
+          })}
+
+          <path d={areaPath} fill="url(#perfGrad)" />
+          <path d={linePath} fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+
+          {points.map((p, i) => {
+            const isSelected = active.i === i;
+            const showLabel = data.length <= 12 || i === 0 || i === data.length - 1 || i % Math.ceil(data.length / 7) === 0;
+            return (
+              <g key={`${p.dateKey}-${i}`} onMouseEnter={() => setHoveredIdx(i)} onClick={() => setHoveredIdx(i)} className="cursor-pointer">
                 {isSelected && <line x1={p.x} x2={p.x} y1={padTop} y2={padTop + chartH} stroke={strokeColor} strokeOpacity="0.4" strokeDasharray="3 3" />}
                 <circle cx={p.x} cy={p.y} r={isSelected ? 5.5 : 3.2} fill={isSelected ? strokeColor : dark ? '#0f172a' : '#ffffff'} stroke={strokeColor} strokeWidth="2" />
                 <circle cx={p.x} cy={p.y} r="14" fill="transparent" />
@@ -360,7 +521,7 @@ function TimeAllocationDonut({ items, avgDailyHours, dark }) {
           const isOpen = expandedCat === item.label;
           return (
             <div key={item.label} className={`rounded-2xl border overflow-hidden transition ${dark ? 'border-slate-800 bg-slate-800/40' : 'border-slate-200/80 bg-slate-50/80'}`}>
-              <button type="button" onClick={() => setExpandedCat(isOpen ? null : item.label)} className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-right hover:opacity-90">
+              <button type="button" onClick={() => setExpandedCat(isOpen ? null : item.label)} className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-right hover:opacity-90 active:scale-[0.99] transition">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                   <span className="text-xs font-bold truncate">{item.label}</span>
@@ -392,7 +553,7 @@ function TimeAllocationDonut({ items, avgDailyHours, dark }) {
   );
 }
 
-// ===== تقویم ماهانه تعاملی (یک کشوی واحد: انجام‌شده‌ها، انجام‌نشده‌ها، یادداشت و عکس) =====
+// ===== تقویم ماهانه تعاملی =====
 function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, reminders, transactions = [], onQuickAdd, dark }) {
   const todayJ = useMemo(() => keyToJalali(getTodayKey()), []);
   const [viewJy, setViewJy] = useState(todayJ.jy);
@@ -413,7 +574,7 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
   const detail = useMemo(() => {
     const dayName = getPersianDayName(parseDateKey(activeDayKey));
     const dayR = routines.filter((r) => Array.isArray(r.days) && r.days.includes(dayName));
-    const dayT = tasks.filter((t) => t.date === activeDayKey);
+    const dayT = tasks.filter((t) => !t.isRange && t.date === activeDayKey);
     const dayLog = logs[activeDayKey] || { meds: {}, routines: {} };
 
     const doneItems = [];
@@ -455,9 +616,9 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <button onClick={() => changeMonth(-1)} className={`p-2 rounded-xl border ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronRight className="w-4 h-4" /></button>
+        <button onClick={() => changeMonth(-1)} className={`p-2 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronRight className="w-4 h-4" /></button>
         <span className="font-extrabold text-sm">{JALALI_MONTHS[viewJm - 1]} {viewJy.toLocaleString('fa-IR').replace(/٬/g, '')}</span>
-        <button onClick={() => changeMonth(1)} className={`p-2 rounded-xl border ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronLeft className="w-4 h-4" /></button>
+        <button onClick={() => changeMonth(1)} className={`p-2 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronLeft className="w-4 h-4" /></button>
       </div>
 
       <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-bold opacity-60">
@@ -481,7 +642,7 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
           else if (pct > 0) tone = 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-300';
 
           return (
-            <button key={dKey} onClick={() => { setActiveDayKey(dKey); setDayDetailsOpen(true); }} className={`h-11 rounded-xl border flex flex-col items-center justify-center transition ${tone} ${isSelected ? 'ring-2 ring-indigo-500 scale-105' : ''}`}>
+            <button key={dKey} onClick={() => { setActiveDayKey(dKey); setDayDetailsOpen(true); }} className={`h-11 rounded-xl border flex flex-col items-center justify-center active:scale-95 transition ${tone} ${isSelected ? 'ring-2 ring-indigo-500 scale-105' : ''}`}>
               <span className="text-xs font-bold">{jd.toLocaleString('fa-IR')}</span>
               {pct > 0 && <span className="text-[9px] opacity-80">{pct.toLocaleString('fa-IR')}٪</span>}
             </button>
@@ -489,7 +650,6 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
         })}
       </div>
 
-      {/* یک کشوی واحد برای هر تاریخ */}
       <div className={`rounded-2xl border overflow-hidden ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/80'}`}>
         <div className="p-4 flex items-center justify-between gap-2">
           <button type="button" onClick={() => setDayDetailsOpen((v) => !v)} className="flex-1 text-right flex items-center justify-between gap-2">
@@ -499,7 +659,7 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
             </div>
             <ChevronDown className={`w-4 h-4 transition-transform ${dayDetailsOpen ? 'rotate-180' : ''}`} />
           </button>
-          <button onClick={() => onQuickAdd(activeDayKey)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 transition shrink-0">
+          <button onClick={() => onQuickAdd(activeDayKey)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-500 active:scale-95 transition shrink-0">
             <Plus className="w-4 h-4" /> افزودن
           </button>
         </div>
@@ -516,7 +676,6 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
               </div>
             )}
 
-            {/* بخش یکدست: اول انجام‌شده‌ها، پایینش انجام‌نشده‌ها */}
             <div className="space-y-2.5 text-xs">
               <div>
                 <p className="font-bold text-emerald-500 mb-1">انجام‌شده‌ها ({detail.doneItems.length.toLocaleString('fa-IR')})</p>
@@ -549,7 +708,6 @@ function MonthlyJalaliCalendar({ routines, tasks, logs, notes, noteImages, remin
               </div>
             )}
 
-            {/* یادداشت و عکس همان روز */}
             {(detail.note || detail.noteImg) && (
               <div className={`pt-2.5 border-t space-y-2 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
                 <p className="text-xs font-bold text-amber-500 flex items-center gap-1"><StickyNote className="w-3.5 h-3.5" /> یادداشت این روز</p>
@@ -578,6 +736,10 @@ export default function App() {
   const [openWeekDays, setOpenWeekDays] = useState({});
   const [openGoalSubs, setOpenGoalSubs] = useState({});
 
+  // رفرنس‌های اسکرول هوشمند برای کارت‌های صفحه‌ی امروز
+  const routinesSectionRef = useRef(null);
+  const tasksSectionRef = useRef(null);
+
   const todayKey = useMemo(() => getTodayKey(), []);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const selectedDayName = useMemo(() => getPersianDayName(parseDateKey(selectedDateKey)), [selectedDateKey]);
@@ -599,6 +761,13 @@ export default function App() {
   const [fixedBills, setFixedBills] = useLocalStorage(STORAGE_KEYS.fixedBills, []);
   const [budgets, setBudgets] = useLocalStorage(STORAGE_KEYS.budgets, []);
 
+  // آب روزانه و وزن‌دهی اختیاری و یادآور ابر
+  const [waterLogs, setWaterLogs] = useLocalStorage(STORAGE_KEYS.waterLogs, {});
+  const [waterTarget, setWaterTarget] = useLocalStorage(STORAGE_KEYS.waterTarget, 6);
+  const [weightedMode, setWeightedMode] = useLocalStorage(STORAGE_KEYS.weightedMode, false);
+  const [lastCloudSync] = useLocalStorage(STORAGE_KEYS.lastCloudSync, 0);
+  const [cloudRemindDismissed, setCloudRemindDismissed] = useLocalStorage(STORAGE_KEYS.cloudRemindDismissed, 0);
+
   // دسته‌بندی‌های ماندگار و رنگی
   const [routineCategories, setRoutineCategories] = useLocalStorage(STORAGE_KEYS.routineCategories, DEFAULT_ROUTINE_CATEGORIES);
   const [financeCategories, setFinanceCategories] = useLocalStorage(STORAGE_KEYS.financeCategories, DEFAULT_FINANCE_CATEGORIES);
@@ -607,8 +776,19 @@ export default function App() {
   const [newFinanceCatName, setNewFinanceCatName] = useState('');
   const [newFinanceCatColor, setNewFinanceCatColor] = useState(CHART_COLORS[1]);
 
-  // ورودی موقت برای چالش‌های محدودیتی
+  // مدیریت چالش‌های کلیک‌خور و بازخورد فوری
+  const [selectedChallengeDays, setSelectedChallengeDays] = useState({});
   const [challengeMinuteInputs, setChallengeMinuteInputs] = useState({});
+  const [challengeFeedback, setChallengeFeedback] = useState({});
+
+  // بازخورد لمسی/تاییدیه‌ی سریع (Toast)
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef(null);
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2200);
+  };
 
   // افزودن یادداشت جدید در صفحه یادداشت‌ها
   const [newArchiveNoteDate, setNewArchiveNoteDate] = useState(todayKey);
@@ -628,21 +808,34 @@ export default function App() {
   const noteImgInputRef = useRef(null);
 
   const [medForm, setMedForm] = useState({ name: '', dose: '', slot: 'morning', time: '' });
-  const [routineForm, setRoutineForm] = useState({ title: '', category: 'عمومی', time: '', hours: 1, days: DAYS_OF_WEEK });
-  const [taskForm, setTaskForm] = useState({ title: '', note: '', dueDate: '' });
+  const [routineForm, setRoutineForm] = useState({ title: '', category: 'عمومی', time: '', hours: 1, weight: 1, days: DAYS_OF_WEEK });
+  const [taskForm, setTaskForm] = useState({ title: '', note: '', isRange: false, dueDate: '', weight: 1 });
   const [reminderForm, setReminderForm] = useState({ title: '', date: todayKey, time: '09:00', repeatYearly: false, daily: false, enabled: true });
   const [accountForm, setAccountForm] = useState({ name: '', type: 'بانکی', balance: '' });
   const [trxForm, setTrxForm] = useState({ type: 'expense', amount: '', category: 'خوراک', accountId: '', note: '', updateBalance: true });
   const [goalForm, setGoalForm] = useState({ title: '', category: 'شخصی', progress: 0, deadline: '', deadlineDate: '', reward: '', subGoals: [] });
   const [shopForm, setShopForm] = useState({ title: '', note: '', estPrice: '' });
   const [challengeForm, setChallengeForm] = useState({ title: '', mode: 'avoid', targetDays: 30, dailyLimitMin: 120, reward: '' });
-  const [billForm, setBillForm] = useState({ title: '', amount: '', dueDate: '', accountId: '' });
+  const [billForm, setBillForm] = useState({ title: '', amount: '', category: 'متفرقه', dueDate: '', accountId: '' });
   const [budgetForm, setBudgetForm] = useState({ category: '', limit: '' });
 
   const getRoutineCatColor = (catName) => routineCategories.find((c) => c.name === catName)?.color || '#6366f1';
   const getFinanceCatColor = (catName) => financeCategories.find((c) => c.name === catName)?.color || '#6366f1';
+  const getAccountName = (accId) => accounts.find((a) => a.id === accId)?.name || '';
 
   const currentLogs = logs[selectedDateKey] || { meds: {}, routines: {}, durations: {} };
+
+  // نمایش بنر یادآور ذخیره ابری اگر بیش از ۳ روز از آخرین ذخیره گذشته باشد و در ۲۴ ساعت اخیر رد نشده باشد
+  const showCloudReminder = useMemo(() => {
+    const hasData = routines.length > 0 || tasks.length > 0 || transactions.length > 0 || goals.length > 0;
+    if (!hasData) return false;
+    const now = Date.now();
+    const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+    const oneDayMs = 24 * 60 * 60 * 1000;
+    const dismissedRecently = cloudRemindDismissed && now - cloudRemindDismissed < oneDayMs;
+    const needsSync = !lastCloudSync || now - lastCloudSync > threeDaysMs;
+    return needsSync && !dismissedRecently;
+  }, [routines.length, tasks.length, transactions.length, goals.length, lastCloudSync, cloudRemindDismissed]);
 
   const toggleMedLog = (id) => {
     setLogs((prev) => {
@@ -654,7 +847,9 @@ export default function App() {
   const toggleRoutineLog = (id) => {
     setLogs((prev) => {
       const current = prev[selectedDateKey] || { meds: {}, routines: {}, durations: {} };
-      return { ...prev, [selectedDateKey]: { ...current, routines: { ...current.routines, [id]: !current.routines?.[id] } } };
+      const nextVal = !current.routines?.[id];
+      if (nextVal) showToast('روتین انجام شد ✓');
+      return { ...prev, [selectedDateKey]: { ...current, routines: { ...current.routines, [id]: nextVal } } };
     });
   };
 
@@ -677,7 +872,10 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => setNoteImages((prev) => ({ ...prev, [selectedDateKey]: reader.result }));
+    reader.onload = () => {
+      setNoteImages((prev) => ({ ...prev, [selectedDateKey]: reader.result }));
+      showToast('تصویر پیوست شد ✓');
+    };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
@@ -708,8 +906,27 @@ export default function App() {
     });
   };
 
-  const dayRoutines = useMemo(() => routines.filter((r) => Array.isArray(r.days) && r.days.includes(selectedDayName)), [routines, selectedDayName]);
-  const dayTasks = useMemo(() => tasks.filter((t) => t.date === selectedDateKey), [tasks, selectedDateKey]);
+  // لیست‌های مرتب‌شده (انجام‌نشده‌ها بالا، تیک‌خورده‌ها پایین)
+  const dayRoutines = useMemo(() => {
+    const filtered = routines.filter((r) => Array.isArray(r.days) && r.days.includes(selectedDayName));
+    return sortDoneToBottom(filtered, (r) => !!currentLogs.routines?.[r.id]);
+  }, [routines, selectedDayName, currentLogs.routines]);
+
+  const dayTasks = useMemo(() => {
+    const filtered = tasks.filter((t) => !t.isRange && t.date === selectedDateKey);
+    return sortDoneToBottom(filtered, (t) => !!t.done);
+  }, [tasks, selectedDateKey]);
+
+  const rangeTasks = useMemo(() => {
+    const filtered = tasks.filter((t) => !!t.isRange);
+    return sortDoneToBottom(filtered, (t) => !!t.done);
+  }, [tasks]);
+
+  const sortedMeds = useMemo(() => sortDoneToBottom(meds, (m) => !!currentLogs.meds?.[m.id]), [meds, currentLogs.meds]);
+  const sortedShopping = useMemo(() => sortDoneToBottom(shopping, (s) => !!s.bought), [shopping]);
+  const sortedFixedBills = useMemo(() => sortDoneToBottom(fixedBills, (b) => !!b.paid), [fixedBills]);
+  const sortedGoals = useMemo(() => sortDoneToBottom(goals, (g) => !!g.completed), [goals]);
+
   const dayDueBills = useMemo(() => fixedBills.filter((b) => !b.paid && b.dueDate === selectedDateKey), [fixedBills, selectedDateKey]);
 
   const dayReminders = useMemo(() => {
@@ -737,15 +954,52 @@ export default function App() {
     moveTaskOrder(dayTasks[idx].id, dayTasks[target].id);
   };
 
+  // پرداخت و لغو هوشمند هزینه‌های ثابت (لینک دوطرفه با تراکنش و حساب بانکی، بدون تکرار)
   const markBillAsPaid = (bill) => {
+    if (bill.paid) return;
     const amountNum = Number(bill.amount) || 0;
-    const newTrx = { id: Date.now().toString(), type: 'expense', amount: amountNum, category: `هزینه ثابت: ${bill.title}`, accountId: bill.accountId || '', note: 'پرداخت هزینه ثابت', date: todayKey };
+    const txId = `bill-tx-${Date.now()}`;
+    const newTrx = {
+      id: txId,
+      type: 'expense',
+      amount: amountNum,
+      category: bill.category || 'متفرقه',
+      accountId: bill.accountId || '',
+      note: `هزینه ثابت: ${bill.title}`,
+      date: todayKey,
+    };
     setTransactions((prev) => [newTrx, ...prev]);
-    if (bill.accountId) setAccounts((prev) => prev.map((a) => (a.id === bill.accountId ? { ...a, balance: (Number(a.balance) || 0) - amountNum } : a)));
-    setFixedBills((prev) => prev.map((b) => (b.id === bill.id ? { ...b, paid: true, paidDate: todayKey } : b)));
+    if (bill.accountId) {
+      setAccounts((prev) => prev.map((a) => (a.id === bill.accountId ? { ...a, balance: (Number(a.balance) || 0) - amountNum } : a)));
+    }
+    setFixedBills((prev) => prev.map((b) => (b.id === bill.id ? { ...b, paid: true, paidDate: todayKey, txId } : b)));
+    showToast('پرداخت ثبت و از حساب کسر شد ✓');
   };
 
-  const toggleBillUnpaid = (billId) => setFixedBills((prev) => prev.map((b) => (b.id === billId ? { ...b, paid: false, paidDate: '' } : b)));
+  const toggleBillUnpaid = (bill) => {
+    const amountNum = Number(bill.amount) || 0;
+    if (bill.txId) {
+      setTransactions((prev) => prev.filter((t) => t.id !== bill.txId));
+    }
+    if (bill.accountId) {
+      setAccounts((prev) => prev.map((a) => (a.id === bill.accountId ? { ...a, balance: (Number(a.balance) || 0) + amountNum } : a)));
+    }
+    setFixedBills((prev) => prev.map((b) => (b.id === bill.id ? { ...b, paid: false, paidDate: '', txId: '' } : b)));
+    showToast('پرداخت لغو و تراکنش حذف شد');
+  };
+
+  const deleteTransaction = (trx) => {
+    setTransactions((prev) => prev.filter((x) => x.id !== trx.id));
+    if (trx.accountId) {
+      const amountNum = Number(trx.amount) || 0;
+      setAccounts((prev) => prev.map((a) => (
+        a.id === trx.accountId
+          ? { ...a, balance: (Number(a.balance) || 0) + (trx.type === 'income' ? -amountNum : amountNum) }
+          : a
+      )));
+    }
+    showToast('تراکنش حذف شد');
+  };
 
   const toggleGoalComplete = (goal) => {
     const nextDone = !goal.completed;
@@ -781,17 +1035,31 @@ export default function App() {
     }));
   };
 
-  const logChallengeDay = (id, statusOrMin) => {
-    setChallenges((prev) => prev.map((c) => {
-      if (c.id !== id) return c;
-      const logsMap = { ...(c.logs || {}), [todayKey]: statusOrMin };
-      const successCount = Object.values(logsMap).filter((v) => (c.mode === 'avoid' ? v === 'pass' : typeof v === 'number' && v <= Number(c.dailyLimitMin))).length;
-      if (successCount >= Number(c.targetDays) && !c.rewarded) {
-        setRewardPopup({ title: `چالش: ${c.title}`, reward: c.reward || 'تبریک بابت پایبندی به چالش!' });
-        return { ...c, logs: logsMap, rewarded: true };
+  // ثبت روز دلخواه چالش با بازخورد فوری و انتقال خودکار به روز بعد
+  const logChallengeDay = (c, dKey, dayNum, statusOrMin) => {
+    const targetDays = Number(c.targetDays) || 30;
+    setChallenges((prev) => prev.map((item) => {
+      if (item.id !== c.id) return item;
+      const logsMap = { ...(item.logs || {}), [dKey]: statusOrMin };
+      const successCount = Object.values(logsMap).filter((v) => (item.mode === 'avoid' ? v === 'pass' : typeof v === 'number' && v <= Number(item.dailyLimitMin))).length;
+      if (successCount >= targetDays && !item.rewarded) {
+        setRewardPopup({ title: `چالش: ${item.title}`, reward: item.reward || 'تبریک بابت پایبندی به چالش!' });
+        return { ...item, logs: logsMap, rewarded: true };
       }
-      return { ...c, logs: logsMap };
+      return { ...item, logs: logsMap };
     }));
+
+    setChallengeFeedback((prev) => ({ ...prev, [c.id]: `روز ${dayNum.toLocaleString('fa-IR')} ثبت شد ✓` }));
+    setTimeout(() => {
+      setChallengeFeedback((prev) => ({ ...prev, [c.id]: '' }));
+    }, 2200);
+
+    // حرکت خودکار به باکس بعدی اگر هنوز به انتهای چالش نرسیده
+    if (dayNum < targetDays) {
+      const nextKey = addDaysToKey(dKey, 1);
+      setSelectedChallengeDays((prev) => ({ ...prev, [c.id]: nextKey }));
+    }
+    setChallengeMinuteInputs((prev) => ({ ...prev, [c.id]: '' }));
   };
 
   const addRoutineCategory = () => {
@@ -804,13 +1072,14 @@ export default function App() {
     setNewRoutineCatName('');
   };
 
-  const addFinanceCategory = () => {
+  const addFinanceCategory = (target = 'trx') => {
     const name = newFinanceCatName.trim();
     if (!name) return;
     if (!financeCategories.some((c) => c.name === name)) {
       setFinanceCategories((prev) => [...prev, { name, color: newFinanceCatColor }]);
     }
-    setTrxForm((prev) => ({ ...prev, category: name }));
+    if (target === 'bill') setBillForm((prev) => ({ ...prev, category: name }));
+    else setTrxForm((prev) => ({ ...prev, category: name }));
     setNewFinanceCatName('');
   };
 
@@ -860,26 +1129,122 @@ export default function App() {
     return { ...b, spent, limit, remaining: limit - spent, pct: limit > 0 ? Math.round((spent / limit) * 100) : 0 };
   }), [budgets, transactions, currentJalali]);
 
-  const routineDoneCount = dayRoutines.filter((r) => currentLogs.routines?.[r.id]).length;
-  const routinePercent = dayRoutines.length > 0 ? Math.round((routineDoneCount / dayRoutines.length) * 100) : 0;
+  // محاسبه درصد روتین‌های امروز با پشتیبانی از حالت وزن‌دهی اختیاری
+  const routinePercent = useMemo(() => {
+    if (dayRoutines.length === 0) return 0;
+    const totalW = dayRoutines.reduce((s, r) => s + (weightedMode ? Number(r.weight) || 1 : 1), 0);
+    const doneW = dayRoutines.reduce((s, r) => s + (currentLogs.routines?.[r.id] ? (weightedMode ? Number(r.weight) || 1 : 1) : 0), 0);
+    return totalW > 0 ? Math.round((doneW / totalW) * 100) : 0;
+  }, [dayRoutines, currentLogs.routines, weightedMode]);
 
-  const reportData = useMemo(() => {
+  // داده‌های یکپارچه گزارش‌ها (۷، ۱۴، ۳۰ و ۳۶۵ روزه + نمودار ترکیبی درصد و حجم کار)
+  const dailyRawReport = useMemo(() => {
     const arr = [];
     for (let i = reportRange - 1; i >= 0; i--) {
       const key = addDaysToKey(todayKey, -i);
       const dayName = getPersianDayName(parseDateKey(key));
       const dayR = routines.filter((r) => Array.isArray(r.days) && r.days.includes(dayName));
       const dayLog = logs[key] || { routines: {} };
-      const rDone = dayR.filter((r) => dayLog.routines?.[r.id]).length;
-      const score = dayR.length > 0 ? Math.round((rDone / dayR.length) * 100) : 0;
-      arr.push({ dateKey: key, shortLabel: formatPersianDate(key, { day: 'numeric', month: 'numeric' }), routineDone: rDone, routineTotal: dayR.length, score });
+
+      const rTotalW = dayR.reduce((s, r) => s + (weightedMode ? Number(r.weight) || 1 : 1), 0);
+      const rDoneW = dayR.reduce((s, r) => s + (dayLog.routines?.[r.id] ? (weightedMode ? Number(r.weight) || 1 : 1) : 0), 0);
+      const rDoneCount = dayR.filter((r) => dayLog.routines?.[r.id]).length;
+
+      // کارهای انجام‌شده در این روز (هم روزانه و هم بازه‌ای که در این روز تکمیل شده‌اند)
+      const dayDoneTasks = tasks.filter((t) => t.done && ((t.isRange && t.completedDate === key) || (!t.isRange && t.date === key)));
+      const tDoneW = dayDoneTasks.reduce((s, t) => s + (weightedMode ? Number(t.weight) || 1 : 1), 0);
+
+      const score = rTotalW > 0 ? Math.round((rDoneW / rTotalW) * 100) : 0;
+      const volume = rDoneW + tDoneW;
+
+      arr.push({
+        dateKey: key,
+        shortLabel: formatPersianDate(key, { day: 'numeric', month: 'numeric' }),
+        routineDone: rDoneCount,
+        routineTotal: dayR.length,
+        score,
+        volume,
+      });
     }
     return arr;
-  }, [reportRange, todayKey, routines, logs]);
+  }, [reportRange, todayKey, routines, logs, tasks, weightedMode]);
 
-  const avgScore = useMemo(() => (reportData.length ? Math.round(reportData.reduce((s, d) => s + d.score, 0) / reportData.length) : 0), [reportData]);
-  const bestDay = useMemo(() => (reportData.length ? reportData.reduce((b, c) => (c.score > b.score ? c : b), reportData[0]) : null), [reportData]);
-  const currentStreak = useMemo(() => { let s = 0; for (let i = reportData.length - 1; i >= 0; i--) { if (reportData[i].score > 0) s++; else break; } return s; }, [reportData]);
+  // در حالت سالیانه (۳۶۵ روز)، داده‌ها به ۱۲ ماه خلاصه می‌شوند تا نمودار شلوغ نشود
+  const chartReportData = useMemo(() => {
+    if (reportRange !== 365) return dailyRawReport;
+    const monthsMap = new Map();
+    dailyRawReport.forEach((d) => {
+      const j = keyToJalali(d.dateKey);
+      const mKey = `${j.jy}-${String(j.jm).padStart(2, '0')}`;
+      if (!monthsMap.has(mKey)) {
+        monthsMap.set(mKey, {
+          dateKey: d.dateKey,
+          shortLabel: JALALI_MONTHS[j.jm - 1],
+          customTitle: `${JALALI_MONTHS[j.jm - 1]} ${j.jy.toLocaleString('fa-IR').replace(/٬/g, '')}`,
+          scoreSum: 0,
+          days: 0,
+          routineDone: 0,
+          routineTotal: 0,
+          volume: 0,
+        });
+      }
+      const bucket = monthsMap.get(mKey);
+      bucket.scoreSum += d.score;
+      bucket.days += 1;
+      bucket.routineDone += d.routineDone;
+      bucket.routineTotal += d.routineTotal;
+      bucket.volume += d.volume;
+    });
+    return Array.from(monthsMap.values()).map((b) => ({
+      dateKey: b.dateKey,
+      shortLabel: b.shortLabel,
+      customTitle: b.customTitle,
+      routineDone: b.routineDone,
+      routineTotal: b.routineTotal,
+      score: b.days > 0 ? Math.round(b.scoreSum / b.days) : 0,
+      volume: b.volume,
+    }));
+  }, [reportRange, dailyRawReport]);
+
+  const avgScore = useMemo(() => (dailyRawReport.length ? Math.round(dailyRawReport.reduce((s, d) => s + d.score, 0) / dailyRawReport.length) : 0), [dailyRawReport]);
+  const bestDay = useMemo(() => (dailyRawReport.length ? dailyRawReport.reduce((b, c) => (c.score > b.score ? c : b), dailyRawReport[0]) : null), [dailyRawReport]);
+  const currentStreak = useMemo(() => { let s = 0; for (let i = dailyRawReport.length - 1; i >= 0; i--) { if (dailyRawReport[i].score > 0) s++; else break; } return s; }, [dailyRawReport]);
+
+  // تحلیل تفکیکی هر روتین در بازه‌ی انتخاب‌شده
+  const routineBreakdown = useMemo(() => {
+    const stats = {};
+    routines.forEach((r) => {
+      stats[r.id] = { id: r.id, title: r.title, category: r.category || 'عمومی', color: getRoutineCatColor(r.category), scheduled: 0, done: 0 };
+    });
+
+    for (let i = 0; i < reportRange; i++) {
+      const key = addDaysToKey(todayKey, -i);
+      const dayName = getPersianDayName(parseDateKey(key));
+      const dayLog = logs[key] || { routines: {} };
+      routines.forEach((r) => {
+        if (Array.isArray(r.days) && r.days.includes(dayName)) {
+          stats[r.id].scheduled += 1;
+          if (dayLog.routines?.[r.id]) stats[r.id].done += 1;
+        }
+      });
+    }
+
+    const list = Object.values(stats)
+      .filter((s) => s.scheduled > 0)
+      .map((s) => ({
+        ...s,
+        missed: s.scheduled - s.done,
+        pct: Math.round((s.done / s.scheduled) * 100),
+      }))
+      .sort((a, b) => b.pct - a.pct);
+
+    const totalScheduled = list.reduce((s, x) => s + x.scheduled, 0);
+    const totalDone = list.reduce((s, x) => s + x.done, 0);
+    const strongest = list.length > 0 ? list[0] : null;
+    const weakest = list.length > 1 ? list[list.length - 1] : null;
+
+    return { list, totalScheduled, totalDone, totalMissed: totalScheduled - totalDone, strongest, weakest };
+  }, [routines, reportRange, todayKey, logs, routineCategories]);
 
   const timeAllocation = useMemo(() => {
     const catMap = {};
@@ -900,7 +1265,8 @@ export default function App() {
         }
       });
       tasks.forEach((t) => {
-        if (t.done && t.date === key && Number(t.actualHours) > 0) {
+        const matchDate = t.isRange ? t.completedDate === key : t.date === key;
+        if (t.done && matchDate && Number(t.actualHours) > 0) {
           const cat = 'کارهای متفرقه';
           if (!catMap[cat]) catMap[cat] = { total: 0, items: {} };
           catMap[cat].total += Number(t.actualHours);
@@ -920,10 +1286,14 @@ export default function App() {
   // Modal Openers
   const openAddMed = (slot = 'morning') => { setMedForm({ name: '', dose: '', slot, time: '' }); setModal({ type: 'med', item: null }); };
   const openEditMed = (item) => { setMedForm({ name: item.name, dose: item.dose || '', slot: item.slot || 'morning', time: item.time || '' }); setModal({ type: 'med', item }); };
-  const openAddRoutine = () => { setRoutineForm({ title: '', category: routineCategories[0]?.name || 'عمومی', time: '', hours: 1, days: [selectedDayName] }); setModal({ type: 'routine', item: null }); };
-  const openEditRoutine = (item) => { setRoutineForm({ title: item.title, category: item.category || 'عمومی', time: item.time || '', hours: item.hours || 1, days: item.days || [] }); setModal({ type: 'routine', item }); };
-  const openAddTask = (dateOverride) => { if (dateOverride) setSelectedDateKey(dateOverride); setTaskForm({ title: '', note: '', dueDate: '' }); setModal({ type: 'task', item: null }); };
-  const openEditTask = (item) => { setTaskForm({ title: item.title, note: item.note || '', dueDate: item.dueDate || '' }); setModal({ type: 'task', item }); };
+  const openAddRoutine = () => { setRoutineForm({ title: '', category: routineCategories[0]?.name || 'عمومی', time: '', hours: 1, weight: 1, days: [selectedDayName] }); setModal({ type: 'routine', item: null }); };
+  const openEditRoutine = (item) => { setRoutineForm({ title: item.title, category: item.category || 'عمومی', time: item.time || '', hours: item.hours || 1, weight: Number(item.weight) || 1, days: item.days || [] }); setModal({ type: 'routine', item }); };
+  const openAddTask = (dateOverride, isRangeDefault = false) => {
+    if (dateOverride) setSelectedDateKey(dateOverride);
+    setTaskForm({ title: '', note: '', isRange: isRangeDefault, dueDate: isRangeDefault ? addDaysToKey(todayKey, 4) : '', weight: 1 });
+    setModal({ type: 'task', item: null });
+  };
+  const openEditTask = (item) => { setTaskForm({ title: item.title, note: item.note || '', isRange: !!item.isRange, dueDate: item.dueDate || '', weight: Number(item.weight) || 1 }); setModal({ type: 'task', item }); };
   const openAddReminder = () => { setReminderForm({ title: '', date: selectedDateKey, time: '09:00', repeatYearly: false, daily: false, enabled: true }); setModal({ type: 'reminder', item: null }); };
   const openAddAccount = () => { setAccountForm({ name: '', type: 'بانکی', balance: '' }); setModal({ type: 'account', item: null }); };
   const openEditAccount = (item) => { setAccountForm({ name: item.name, type: item.type || 'بانکی', balance: String(item.balance ?? '') }); setModal({ type: 'account', item }); };
@@ -934,26 +1304,56 @@ export default function App() {
   const openAddShop = () => { setShopForm({ title: '', note: '', estPrice: '' }); setModal({ type: 'shop', item: null }); };
   const openEditShop = (item) => { setShopForm({ title: item.title, note: item.note || '', estPrice: item.estPrice || '' }); setModal({ type: 'shop', item }); };
   const openAddChallenge = () => { setChallengeForm({ title: '', mode: 'avoid', targetDays: 30, dailyLimitMin: 120, reward: '' }); setModal({ type: 'challenge', item: null }); };
-  const openAddBill = () => { setBillForm({ title: '', amount: '', dueDate: '', accountId: accounts[0]?.id || '' }); setModal({ type: 'bill', item: null }); };
-  const openEditBill = (item) => { setBillForm({ title: item.title, amount: String(item.amount ?? ''), dueDate: item.dueDate || '', accountId: item.accountId || '' }); setModal({ type: 'bill', item }); };
+  const openAddBill = () => { setBillForm({ title: '', amount: '', category: financeCategories[0]?.name || 'متفرقه', dueDate: '', accountId: accounts[0]?.id || '' }); setModal({ type: 'bill', item: null }); };
+  const openEditBill = (item) => { setBillForm({ title: item.title, amount: String(item.amount ?? ''), category: item.category || 'متفرقه', dueDate: item.dueDate || '', accountId: item.accountId || '' }); setModal({ type: 'bill', item }); };
   const openAddBudget = () => { setBudgetForm({ category: financeCategories[0]?.name || '', limit: '' }); setModal({ type: 'budget', item: null }); };
   const openEditBudget = (item) => { setBudgetForm({ category: item.category, limit: String(item.limit ?? '') }); setModal({ type: 'budget', item }); };
 
   // Save Handlers
-  const saveMed = (e) => { e.preventDefault(); if (!medForm.name.trim()) return; if (modal.item) setMeds((p) => p.map((m) => (m.id === modal.item.id ? { ...m, ...medForm } : m))); else setMeds((p) => [...p, { id: Date.now().toString(), ...medForm, enabled: true }]); setModal({ type: null, item: null }); };
-  const saveRoutine = (e) => { e.preventDefault(); if (!routineForm.title.trim() || routineForm.days.length === 0) return; if (modal.item) setRoutines((p) => p.map((r) => (r.id === modal.item.id ? { ...r, ...routineForm } : r))); else setRoutines((p) => [...p, { id: Date.now().toString(), ...routineForm }]); setModal({ type: null, item: null }); };
-  const saveTask = (e) => { e.preventDefault(); if (!taskForm.title.trim()) return; if (modal.item) setTasks((p) => p.map((t) => (t.id === modal.item.id ? { ...t, ...taskForm } : t))); else setTasks((p) => [...p, { id: Date.now().toString(), title: taskForm.title, note: taskForm.note, dueDate: taskForm.dueDate || '', done: false, actualHours: 0, date: selectedDateKey }]); setModal({ type: null, item: null }); };
-  const saveReminder = (e) => { e.preventDefault(); if (!reminderForm.title.trim()) return; setReminders((p) => [...p, { id: Date.now().toString(), ...reminderForm }]); setModal({ type: null, item: null }); };
-  const saveAccount = (e) => { e.preventDefault(); if (!accountForm.name.trim()) return; const payload = { ...accountForm, balance: Number(accountForm.balance) || 0 }; if (modal.item) setAccounts((p) => p.map((a) => (a.id === modal.item.id ? { ...a, ...payload } : a))); else setAccounts((p) => [...p, { id: Date.now().toString(), ...payload }]); setModal({ type: null, item: null }); };
+  const saveMed = (e) => { e.preventDefault(); if (!medForm.name.trim()) return; if (modal.item) setMeds((p) => p.map((m) => (m.id === modal.item.id ? { ...m, ...medForm } : m))); else setMeds((p) => [...p, { id: Date.now().toString(), ...medForm, enabled: true }]); setModal({ type: null, item: null }); showToast('ذخیره شد ✓'); };
+  const saveRoutine = (e) => { e.preventDefault(); if (!routineForm.title.trim() || routineForm.days.length === 0) return; if (modal.item) setRoutines((p) => p.map((r) => (r.id === modal.item.id ? { ...r, ...routineForm } : r))); else setRoutines((p) => [...p, { id: Date.now().toString(), ...routineForm }]); setModal({ type: null, item: null }); showToast('روتین ذخیره شد ✓'); };
+  const saveTask = (e) => {
+    e.preventDefault();
+    if (!taskForm.title.trim()) return;
+    const payload = {
+      title: taskForm.title,
+      note: taskForm.note,
+      isRange: !!taskForm.isRange,
+      dueDate: taskForm.isRange ? (taskForm.dueDate || addDaysToKey(todayKey, 4)) : '',
+      weight: Number(taskForm.weight) || 1,
+    };
+    if (modal.item) {
+      setTasks((p) => p.map((t) => (t.id === modal.item.id ? { ...t, ...payload } : t)));
+    } else {
+      setTasks((p) => [...p, { id: Date.now().toString(), ...payload, done: false, actualHours: 0, date: selectedDateKey, completedDate: '' }]);
+    }
+    setModal({ type: null, item: null });
+    showToast('کار ذخیره شد ✓');
+  };
+  const saveReminder = (e) => { e.preventDefault(); if (!reminderForm.title.trim()) return; setReminders((p) => [...p, { id: Date.now().toString(), ...reminderForm }]); setModal({ type: null, item: null }); showToast('یادآور ثبت شد ✓'); };
+  const saveAccount = (e) => { e.preventDefault(); if (!accountForm.name.trim()) return; const payload = { ...accountForm, balance: Number(accountForm.balance) || 0 }; if (modal.item) setAccounts((p) => p.map((a) => (a.id === modal.item.id ? { ...a, ...payload } : a))); else setAccounts((p) => [...p, { id: Date.now().toString(), ...payload }]); setModal({ type: null, item: null }); showToast('حساب ذخیره شد ✓'); };
   const saveTrx = (e) => {
     e.preventDefault(); const amountNum = Number(trxForm.amount); if (!amountNum || amountNum <= 0) return;
     const payload = { type: trxForm.type, amount: amountNum, category: trxForm.category, accountId: trxForm.accountId, note: trxForm.note, date: modal.item?.date || selectedDateKey };
     if (modal.item) setTransactions((p) => p.map((t) => (t.id === modal.item.id ? { ...t, ...payload } : t)));
-    else { setTransactions((p) => [{ id: Date.now().toString(), ...payload }, ...p]); if (trxForm.updateBalance && trxForm.accountId) setAccounts((p) => p.map((a) => (a.id === trxForm.accountId ? { ...a, balance: (Number(a.balance) || 0) + (trxForm.type === 'income' ? amountNum : -amountNum) } : a))); }
+    else {
+      setTransactions((p) => [{ id: Date.now().toString(), ...payload }, ...p]);
+      if (trxForm.updateBalance && trxForm.accountId) {
+        setAccounts((p) => p.map((a) => (a.id === trxForm.accountId ? { ...a, balance: (Number(a.balance) || 0) + (trxForm.type === 'income' ? amountNum : -amountNum) } : a)));
+      }
+    }
     setModal({ type: null, item: null });
+    showToast('تراکنش ثبت شد ✓');
   };
-  const saveBill = (e) => { e.preventDefault(); const amountNum = Number(billForm.amount); if (!billForm.title.trim() || !amountNum) return; const payload = { title: billForm.title, amount: amountNum, dueDate: billForm.dueDate || '', accountId: billForm.accountId || '' }; if (modal.item) setFixedBills((p) => p.map((b) => (b.id === modal.item.id ? { ...b, ...payload } : b))); else setFixedBills((p) => [{ id: Date.now().toString(), ...payload, paid: false, paidDate: '' }, ...p]); setModal({ type: null, item: null }); };
-  const saveBudget = (e) => { e.preventDefault(); const limitNum = Number(budgetForm.limit); if (!budgetForm.category.trim() || !limitNum) return; const payload = { category: budgetForm.category.trim(), limit: limitNum }; if (modal.item) setBudgets((p) => p.map((b) => (b.id === modal.item.id ? { ...b, ...payload } : b))); else setBudgets((p) => [...p, { id: Date.now().toString(), ...payload }]); setModal({ type: null, item: null }); };
+  const saveBill = (e) => {
+    e.preventDefault(); const amountNum = Number(billForm.amount); if (!billForm.title.trim() || !amountNum) return;
+    const payload = { title: billForm.title, amount: amountNum, category: billForm.category || 'متفرقه', dueDate: billForm.dueDate || '', accountId: billForm.accountId || '' };
+    if (modal.item) setFixedBills((p) => p.map((b) => (b.id === modal.item.id ? { ...b, ...payload } : b)));
+    else setFixedBills((p) => [{ id: Date.now().toString(), ...payload, paid: false, paidDate: '', txId: '' }, ...p]);
+    setModal({ type: null, item: null });
+    showToast('هزینه ثابت ذخیره شد ✓');
+  };
+  const saveBudget = (e) => { e.preventDefault(); const limitNum = Number(budgetForm.limit); if (!budgetForm.category.trim() || !limitNum) return; const payload = { category: budgetForm.category.trim(), limit: limitNum }; if (modal.item) setBudgets((p) => p.map((b) => (b.id === modal.item.id ? { ...b, ...payload } : b))); else setBudgets((p) => [...p, { id: Date.now().toString(), ...payload }]); setModal({ type: null, item: null }); showToast('بودجه ذخیره شد ✓'); };
   const saveGoal = (e) => {
     e.preventDefault(); if (!goalForm.title.trim()) return;
     const subs = Array.isArray(goalForm.subGoals) ? goalForm.subGoals : [];
@@ -961,15 +1361,17 @@ export default function App() {
     const payload = { ...goalForm, subGoals: subs, progress: computedProgress, reward: goalForm.reward || '', completed: modal.item?.completed || false };
     if (modal.item) setGoals((p) => p.map((g) => (g.id === modal.item.id ? { ...g, ...payload } : g))); else setGoals((p) => [...p, { id: Date.now().toString(), ...payload }]);
     setModal({ type: null, item: null });
+    showToast('هدف ذخیره شد ✓');
   };
-  const saveShop = (e) => { e.preventDefault(); if (!shopForm.title.trim()) return; if (modal.item) setShopping((p) => p.map((s) => (s.id === modal.item.id ? { ...s, ...shopForm } : s))); else setShopping((p) => [{ id: Date.now().toString(), ...shopForm, bought: false }, ...p]); setModal({ type: null, item: null }); };
-  const saveChallenge = (e) => { e.preventDefault(); if (!challengeForm.title.trim()) return; setChallenges((p) => [{ id: Date.now().toString(), ...challengeForm, targetDays: Number(challengeForm.targetDays) || 30, dailyLimitMin: Number(challengeForm.dailyLimitMin) || 120, startDate: todayKey, logs: {}, rewarded: false }, ...p]); setModal({ type: null, item: null }); };
+  const saveShop = (e) => { e.preventDefault(); if (!shopForm.title.trim()) return; if (modal.item) setShopping((p) => p.map((s) => (s.id === modal.item.id ? { ...s, ...shopForm } : s))); else setShopping((p) => [{ id: Date.now().toString(), ...shopForm, bought: false }, ...p]); setModal({ type: null, item: null }); showToast('به لیست خرید اضافه شد ✓'); };
+  const saveChallenge = (e) => { e.preventDefault(); if (!challengeForm.title.trim()) return; setChallenges((p) => [{ id: Date.now().toString(), ...challengeForm, targetDays: Number(challengeForm.targetDays) || 30, dailyLimitMin: Number(challengeForm.dailyLimitMin) || 120, startDate: todayKey, logs: {}, rewarded: false }, ...p]); setModal({ type: null, item: null }); showToast('چالش جدید ساخته شد ✓'); };
 
   const handleExport = () => {
-    const data = { meds, routines, tasks, accounts, transactions, goals, logs, notes, noteImages, reminders, shopping, challenges, fixedBills, budgets, routineCategories, financeCategories, exportedAt: new Date().toISOString() };
+    const data = { meds, routines, tasks, accounts, transactions, goals, logs, notes, noteImages, reminders, shopping, challenges, fixedBills, budgets, routineCategories, financeCategories, waterLogs, waterTarget, weightedMode, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = `zurvan-backup-${todayKey}.json`; a.click(); URL.revokeObjectURL(url);
+    showToast('فایل بکاپ دانلود شد ✓');
   };
 
   const handleImport = (e) => {
@@ -994,13 +1396,14 @@ export default function App() {
         if (Array.isArray(parsed.budgets)) setBudgets(parsed.budgets);
         if (Array.isArray(parsed.routineCategories)) setRoutineCategories(parsed.routineCategories);
         if (Array.isArray(parsed.financeCategories)) setFinanceCategories(parsed.financeCategories);
+        if (parsed.waterLogs) setWaterLogs(parsed.waterLogs);
+        if (parsed.waterTarget) setWaterTarget(parsed.waterTarget);
         alert('اطلاعات با موفقیت بازیابی شد.');
       } catch { alert('فایل پشتیبان نامعتبر است.'); }
     };
     reader.readAsText(file); e.target.value = '';
   };
 
-  // منوی پایین خلوت (۵ آیکون اصلی)
   const bottomNavItems = [
     { id: 'dashboard', label: 'امروز', icon: LayoutDashboard },
     { id: 'plan', label: 'برنامه', icon: CalendarDays },
@@ -1009,11 +1412,10 @@ export default function App() {
     { id: 'reports', label: 'گزارش', icon: BarChart3 },
   ];
 
-  // لیست کامل تب‌ها برای سایدبار دسکتاپ و منوی همبرگری موبایل
   const allNavItems = [
     ...bottomNavItems,
     { id: 'notes', label: 'یادداشت‌ها', icon: StickyNote },
-    { id: 'together', label: 'با هم', icon: Users },
+    { id: 'together', label: 'با هم', icon: Users, locked: true },
   ];
 
   const cardCls = dark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200/80 text-slate-900 shadow-sm';
@@ -1021,9 +1423,17 @@ export default function App() {
 
   const pendingShopCount = shopping.filter((s) => !s.bought).length;
   const completedGoalsCount = goals.filter((g) => g.completed).length;
+  const todayWaterCount = Number(waterLogs[selectedDateKey]) || 0;
 
   return (
     <div dir="rtl" className={`min-h-screen flex flex-col lg:flex-row transition-colors duration-200 ${dark ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      {/* نوتیفیکیشن بازخورد فوری (Toast) */}
+      {toastMsg && (
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[80] px-4 py-2 rounded-2xl bg-slate-900 text-white dark:bg-emerald-600 text-xs font-bold shadow-xl flex items-center gap-1.5 pointer-events-none">
+          {toastMsg}
+        </div>
+      )}
+
       <aside className={`hidden lg:flex lg:w-64 lg:flex-col border-l p-5 sticky top-0 h-screen ${dark ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
         <div className="flex items-center gap-3 mb-8 px-1">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white flex items-center justify-center font-extrabold text-sm shadow"><Check className="w-5 h-5" /></div>
@@ -1037,25 +1447,49 @@ export default function App() {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
-              <button key={item.id} onClick={() => setActiveTab(item.id)} className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium transition ${active ? (dark ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 text-white shadow') : dark ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}`}>
+              <button
+                key={item.id}
+                disabled={item.locked}
+                onClick={() => !item.locked && setActiveTab(item.id)}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium active:scale-95 transition-all duration-150 ${
+                  item.locked
+                    ? 'opacity-50 cursor-not-allowed text-slate-400'
+                    : active
+                    ? dark ? 'bg-indigo-600 text-white shadow' : 'bg-slate-900 text-white shadow'
+                    : dark ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
                 <span className="flex items-center gap-3"><Icon className="w-5 h-5" />{item.label}</span>
+                {item.locked && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15">
+                    <Lock className="w-3 h-3" /> به‌زودی
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
         <div className="space-y-2">
-          <button onClick={toggleNotifications} className={`flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border text-xs font-medium transition ${notifEnabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : dark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
+          {/* سوییچ اختیاری وزن‌دهی کارها */}
+          <button
+            onClick={() => { setWeightedMode((v) => !v); showToast(!weightedMode ? 'امتیازدهی بر اساس اهمیت فعال شد' : 'امتیازدهی عادی فعال شد'); }}
+            className={`flex items-center justify-between w-full px-3 py-2.5 rounded-2xl border text-xs font-medium active:scale-95 transition ${weightedMode ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300' : dark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}
+          >
+            <span className="flex items-center gap-2"><Star className="w-4 h-4" /> اهمیت‌گذاری کارها</span>
+            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${weightedMode ? 'bg-amber-500 text-white' : 'bg-slate-500/20'}`}>{weightedMode ? 'روشن' : 'خاموش'}</span>
+          </button>
+          <button onClick={toggleNotifications} className={`flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border text-xs font-medium active:scale-95 transition ${notifEnabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500' : dark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
             {notifEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
             {notifEnabled ? 'اعلان فعال است' : 'فعال‌سازی اعلان'}
           </button>
-          <button onClick={() => setDark(!dark)} className={`flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border text-xs font-medium transition ${dark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
+          <button onClick={() => setDark(!dark)} className={`flex items-center justify-center gap-2 w-full py-2.5 rounded-2xl border text-xs font-medium active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
             {dark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             {dark ? 'حالت روشن' : 'حالت تاریک'}
           </button>
         </div>
       </aside>
 
-      {/* منوی همبرگری موبایل (برای یادداشت‌ها، با هم و تنظیمات) */}
+      {/* منوی همبرگری موبایل */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setDrawerOpen(false)} />
@@ -1063,26 +1497,49 @@ export default function App() {
             <div>
               <div className="flex items-center justify-between mb-6">
                 <h2 className="font-extrabold text-lg">زروان</h2>
-                <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-500/10"><X className="w-5 h-5" /></button>
+                <button onClick={() => setDrawerOpen(false)} className="p-1.5 rounded-xl hover:bg-slate-500/10 active:scale-95 transition"><X className="w-5 h-5" /></button>
               </div>
               <div className="space-y-1.5">
                 {allNavItems.map((item) => {
                   const Icon = item.icon;
                   const active = activeTab === item.id;
                   return (
-                    <button key={item.id} onClick={() => { setActiveTab(item.id); setDrawerOpen(false); }} className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-medium transition ${active ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'}`}>
-                      <Icon className="w-5 h-5" /> {item.label}
+                    <button
+                      key={item.id}
+                      disabled={item.locked}
+                      onClick={() => { if (!item.locked) { setActiveTab(item.id); setDrawerOpen(false); } }}
+                      className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-sm font-medium active:scale-95 transition ${
+                        item.locked
+                          ? 'opacity-50 cursor-not-allowed text-slate-400'
+                          : active
+                          ? dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white'
+                          : dark ? 'text-slate-300 hover:bg-slate-800' : 'text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3"><Icon className="w-5 h-5" /> {item.label}</span>
+                      {item.locked && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15">
+                          <Lock className="w-3 h-3" /> به‌زودی
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
             </div>
             <div className="space-y-2 border-t pt-4 border-slate-200 dark:border-slate-800">
-              <button onClick={() => { toggleNotifications(); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2">
+              <button
+                onClick={() => { setWeightedMode((v) => !v); showToast(!weightedMode ? 'امتیازدهی بر اساس اهمیت فعال شد' : 'امتیازدهی عادی فعال شد'); }}
+                className={`w-full px-3 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between active:scale-95 transition ${weightedMode ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300' : 'border-slate-200 dark:border-slate-700'}`}
+              >
+                <span className="flex items-center gap-2"><Star className="w-4 h-4" /> اهمیت‌گذاری کارها</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full ${weightedMode ? 'bg-amber-500 text-white' : 'bg-slate-500/20'}`}>{weightedMode ? 'روشن' : 'خاموش'}</span>
+              </button>
+              <button onClick={() => { toggleNotifications(); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 active:scale-95 transition">
                 {notifEnabled ? <Bell className="w-4 h-4 text-emerald-500" /> : <BellOff className="w-4 h-4" />}
                 {notifEnabled ? 'اعلان فعال است' : 'فعال‌سازی اعلان'}
               </button>
-              <button onClick={() => { setDark(!dark); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2">
+              <button onClick={() => { setDark(!dark); setDrawerOpen(false); }} className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 active:scale-95 transition">
                 {dark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
                 {dark ? 'حالت روشن' : 'حالت تاریک'}
               </button>
@@ -1094,11 +1551,10 @@ export default function App() {
       <main className="flex-1 pb-24 lg:pb-10">
         <header className={`sticky top-0 z-30 border-b px-4 sm:px-6 py-3.5 flex items-center justify-between backdrop-blur-md ${dark ? 'bg-slate-950/85 border-slate-800' : 'bg-slate-50/85 border-slate-200/80'}`}>
           <div className="flex items-center gap-2.5">
-            <button onClick={() => setDrawerOpen(true)} className={`lg:hidden p-2 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`} title="منو">
+            <button onClick={() => setDrawerOpen(true)} className={`lg:hidden p-2 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 bg-slate-900 text-slate-200' : 'border-slate-200 bg-white text-slate-800'}`} title="منو">
               <Menu className="w-5 h-5" />
             </button>
             <div>
-              {/* اصلاح کنتراست رنگ عنوان بالا در حالت روز و شب */}
               <h2 className={`font-extrabold text-lg sm:text-xl ${dark ? 'text-white' : 'text-slate-900'}`}>
                 {allNavItems.find((n) => n.id === activeTab)?.label}
               </h2>
@@ -1106,14 +1562,14 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setActiveTab('notes')} className={`p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="آرشیو یادداشت‌ها">
+            <button onClick={() => setActiveTab('notes')} className={`p-2.5 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="آرشیو یادداشت‌ها">
               <StickyNote className="w-4 h-4" />
             </button>
-            <button onClick={openAddReminder} className={`p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="افزودن یادآور دقیق">
+            <button onClick={openAddReminder} className={`p-2.5 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 bg-slate-900 text-amber-400 hover:bg-slate-800' : 'border-slate-200 bg-white text-amber-600 hover:bg-slate-50'}`} title="افزودن یادآور دقیق">
               <Bell className="w-4 h-4" />
             </button>
             <CloudSync dark={dark} />
-            <button onClick={() => setDark(!dark)} className={`lg:hidden p-2.5 rounded-xl border ${dark ? 'border-slate-700 bg-slate-900 text-amber-400' : 'border-slate-200 bg-white text-slate-800'}`}>
+            <button onClick={() => setDark(!dark)} className={`lg:hidden p-2.5 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 bg-slate-900 text-amber-400' : 'border-slate-200 bg-white text-slate-800'}`}>
               {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
@@ -1122,6 +1578,22 @@ export default function App() {
         <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-5">
           {activeTab === 'dashboard' && (
             <>
+              {/* بنر یادآور دوره‌ای ذخیره ابری */}
+              {showCloudReminder && (
+                <div className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 flex-wrap ${dark ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-200' : 'bg-indigo-50 border-indigo-200 text-indigo-900'}`}>
+                  <div className="flex items-center gap-2.5 text-xs">
+                    <Cloud className="w-5 h-5 text-indigo-500 shrink-0" />
+                    <p className="font-bold leading-relaxed">چند روزی است اطلاعاتتان را در ابر ذخیره نکرده‌اید؛ برای حفظ داده‌ها روی آیکون ابر بالا بزنید و همگام‌سازی کنید.</p>
+                  </div>
+                  <button
+                    onClick={() => setCloudRemindDismissed(Date.now())}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600/15 hover:bg-indigo-600/25 text-xs font-bold active:scale-95 transition shrink-0"
+                  >
+                    بعداً یادآوری کن
+                  </button>
+                </div>
+              )}
+
               {dayReminders.length > 0 && (
                 <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 flex-wrap ${dark ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1136,16 +1608,27 @@ export default function App() {
                 </div>
               )}
 
+              {/* نوار تاریخ امروز + ویجت مینیاتوری لیوان آب سمت چپ */}
               <div className={`p-3 rounded-2xl border flex items-center justify-between gap-2 flex-wrap ${cardCls}`}>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => setSelectedDateKey((k) => addDaysToKey(k, -1))} className={`p-2 rounded-xl border ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronRight className="w-4 h-4" /></button>
-                  <button onClick={() => setSelectedDateKey((k) => addDaysToKey(k, 1))} className={`p-2 rounded-xl border ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronLeft className="w-4 h-4" /></button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button onClick={() => setSelectedDateKey((k) => addDaysToKey(k, -1))} className={`p-2 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronRight className="w-4 h-4" /></button>
+                  <button onClick={() => setSelectedDateKey((k) => addDaysToKey(k, 1))} className={`p-2 rounded-xl border active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'}`}><ChevronLeft className="w-4 h-4" /></button>
                   <span className="text-xs sm:text-sm font-bold px-1.5">{isToday ? 'امروز' : selectedDayName}</span>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
                   <PersianDatePicker value={selectedDateKey} onChange={setSelectedDateKey} dark={dark} compact />
-                  {!isToday && <button onClick={() => setSelectedDateKey(todayKey)} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">امروز</button>}
+                  {!isToday && <button onClick={() => setSelectedDateKey(todayKey)} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition">امروز</button>}
                 </div>
+
+                <MiniWaterWidget
+                  count={todayWaterCount}
+                  target={waterTarget}
+                  onAdd={() => {
+                    setWaterLogs((prev) => ({ ...prev, [selectedDateKey]: (Number(prev[selectedDateKey]) || 0) + 1 }));
+                    showToast('۱ لیوان آب ثبت شد 💧');
+                  }}
+                  onDecrement={() => setWaterLogs((prev) => ({ ...prev, [selectedDateKey]: Math.max(0, (Number(prev[selectedDateKey]) || 0) - 1) }))}
+                  onChangeTarget={(t) => { setWaterTarget(t); showToast(`هدف آب روزانه: ${t.toLocaleString('fa-IR')} لیوان`); }}
+                  dark={dark}
+                />
               </div>
 
               {dueAlerts.length > 0 && (
@@ -1160,32 +1643,49 @@ export default function App() {
                 </div>
               )}
 
+              {/* ۴ کارت خلاصه کلیک‌خور برای ناوبری و اسکرول سریع */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div className={`p-4 rounded-2xl border ${cardCls}`}>
+                <button
+                  type="button"
+                  onClick={() => routinesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className={`p-4 rounded-2xl border text-right active:scale-95 transition-all duration-150 hover:border-emerald-500/50 ${cardCls}`}
+                >
                   <p className={`text-xs mb-1 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>روتین‌های {selectedDayName}</p>
                   <p className="text-2xl font-extrabold">{routinePercent.toLocaleString('fa-IR')}٪</p>
                   <div className={`h-1.5 rounded-full mt-2.5 overflow-hidden ${dark ? 'bg-slate-800' : 'bg-slate-100'}`}><div className="h-full bg-emerald-500 rounded-full transition-all" style={{ width: `${routinePercent}%` }} /></div>
-                </div>
-                <div className={`p-4 rounded-2xl border ${cardCls}`}>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => tasksSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className={`p-4 rounded-2xl border text-right active:scale-95 transition-all duration-150 hover:border-sky-500/50 ${cardCls}`}
+                >
                   <p className={`text-xs mb-1 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>کارهای این روز</p>
                   <p className="text-2xl font-extrabold">{dayTasks.filter((t) => t.done).length.toLocaleString('fa-IR')} / {dayTasks.length.toLocaleString('fa-IR')}</p>
                   <p className={`text-[11px] mt-1.5 ${dark ? 'text-slate-500' : 'text-slate-400'}`}>انجام‌شده / کل</p>
-                </div>
-                <div className={`p-4 rounded-2xl border ${cardCls}`}>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setFinanceSubTab('accounts'); setActiveTab('finance'); }}
+                  className={`p-4 rounded-2xl border text-right active:scale-95 transition-all duration-150 hover:border-indigo-500/50 ${cardCls}`}
+                >
                   <p className={`text-xs mb-1 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>موجودی آزاد</p>
                   <p className={`text-base sm:text-lg font-extrabold ${freeToSpendBalance >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>{formatCurrency(freeToSpendBalance)}</p>
-                  <p className={`text-[11px] mt-1.5 ${dark ? 'text-slate-500' : 'text-slate-400'}`}>تومان</p>
-                </div>
-                <div className={`p-4 rounded-2xl border ${cardCls}`}>
+                  <p className={`text-[11px] mt-1.5 ${dark ? 'text-slate-500' : 'text-slate-400'}`}>تومان • مشاهده مالی</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setFinanceSubTab('shopping'); setActiveTab('finance'); }}
+                  className={`p-4 rounded-2xl border text-right active:scale-95 transition-all duration-150 hover:border-amber-500/50 ${cardCls}`}
+                >
                   <p className={`text-xs mb-1 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>لیست خرید باز</p>
                   <p className="text-2xl font-extrabold text-amber-500">{pendingShopCount.toLocaleString('fa-IR')}</p>
-                  <button onClick={() => { setFinanceSubTab('shopping'); setActiveTab('finance'); }} className="text-[11px] font-bold text-indigo-500 mt-1 hover:underline">مشاهده لیست</button>
-                </div>
+                  <span className="text-[11px] font-bold text-indigo-500 mt-1 inline-block">مشاهده لیست</span>
+                </button>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-3">
                 <section className={`rounded-3xl border overflow-hidden ${cardCls}`}>
-                  <button type="button" onClick={() => setNoteOpen((v) => !v)} className="w-full px-4 py-3.5 flex items-center justify-between text-right">
+                  <button type="button" onClick={() => setNoteOpen((v) => !v)} className="w-full px-4 py-3.5 flex items-center justify-between text-right active:scale-[0.99] transition">
                     <span className="font-bold text-sm flex items-center gap-2">
                       <StickyNote className="w-5 h-5 text-amber-500" /> یادداشت روزانه و عکس
                       {(notes[selectedDateKey] || noteImages[selectedDateKey]) && <span className="w-2 h-2 rounded-full bg-amber-500" />}
@@ -1197,7 +1697,7 @@ export default function App() {
                       <textarea rows={3} value={notes[selectedDateKey] || ''} onChange={(e) => updateDailyNote(e.target.value)} placeholder="خلاصه امروز یا نکته مهم..." className={`${inputCls} resize-none`} />
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => noteImgInputRef.current?.click()} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}>
+                          <button type="button" onClick={() => noteImgInputRef.current?.click()} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold active:scale-95 transition ${dark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-50'}`}>
                             <ImageIcon className="w-4 h-4 text-indigo-500" /> افزودن عکس
                           </button>
                           <input ref={noteImgInputRef} type="file" accept="image/*" onChange={handleNoteImageUpload} className="hidden" />
@@ -1215,7 +1715,7 @@ export default function App() {
                 </section>
 
                 <section className={`rounded-3xl border overflow-hidden ${cardCls}`}>
-                  <button type="button" onClick={() => setMedsOpen((v) => !v)} className="w-full px-4 py-3.5 flex items-center justify-between text-right">
+                  <button type="button" onClick={() => setMedsOpen((v) => !v)} className="w-full px-4 py-3.5 flex items-center justify-between text-right active:scale-[0.99] transition">
                     <span className="font-bold text-sm flex items-center gap-2">
                       <Pill className="w-5 h-5 text-indigo-500" /> داروها و مکمل‌ها
                       <span className={`text-[11px] font-normal ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1227,16 +1727,16 @@ export default function App() {
                   {medsOpen && (
                     <div className={`px-4 pb-4 pt-2 border-t space-y-3 ${dark ? 'border-slate-800' : 'border-slate-100'}`}>
                       <div className="flex justify-end">
-                        <button onClick={() => openAddMed('morning')} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-xl bg-indigo-500/10 text-indigo-500"><Plus className="w-3.5 h-3.5" /> افزودن دارو</button>
+                        <button onClick={() => openAddMed('morning')} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-xl bg-indigo-500/10 text-indigo-500 active:scale-95 transition"><Plus className="w-3.5 h-3.5" /> افزودن دارو</button>
                       </div>
-                      {meds.length === 0 ? (
+                      {sortedMeds.length === 0 ? (
                         <p className={`text-xs text-center py-3 ${dark ? 'text-slate-500' : 'text-slate-400'}`}>هنوز دارویی ثبت نشده است.</p>
                       ) : (
                         <div className="space-y-2">
-                          {meds.map((med) => {
+                          {sortedMeds.map((med) => {
                             const checked = !!currentLogs.meds?.[med.id];
                             return (
-                              <button key={med.id} onClick={() => toggleMedLog(med.id)} className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-right transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <button key={med.id} onClick={() => toggleMedLog(med.id)} className={`w-full flex items-center justify-between p-2.5 rounded-xl border text-right active:scale-[0.98] transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30 opacity-70' : 'bg-emerald-50 border-emerald-200 opacity-75') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                                 <div>
                                   <p className={`text-xs font-bold ${checked ? 'line-through opacity-60' : ''}`}>{med.name}</p>
                                   <p className="text-[10px] opacity-60">{TIME_SLOTS.find((s) => s.id === med.slot)?.label}{med.time ? ` • ${med.time}` : ''}{med.dose ? ` • ${med.dose}` : ''}</p>
@@ -1253,10 +1753,10 @@ export default function App() {
               </div>
 
               <div className="grid lg:grid-cols-2 gap-4">
-                <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
+                <section ref={routinesSectionRef} className={`p-4 sm:p-5 rounded-3xl border scroll-mt-20 ${cardCls}`}>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-bold text-base flex items-center gap-2"><CalendarDays className="w-5 h-5 text-emerald-500" /> روتین‌های {selectedDayName}</h3>
-                    <button onClick={openAddRoutine} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><Plus className="w-4 h-4" /> افزودن</button>
+                    <button onClick={openAddRoutine} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button>
                   </div>
                   {dayRoutines.length === 0 ? (
                     <EmptyState icon={CalendarDays} title={`روتینی برای ${selectedDayName} ندارید`} description="کارهای ثابت روزهای هفته را اضافه کنید." actionLabel="افزودن روتین" onAction={openAddRoutine} dark={dark} />
@@ -1267,14 +1767,19 @@ export default function App() {
                         const loggedHours = currentLogs.durations && currentLogs.durations[r.id] !== undefined ? Number(currentLogs.durations[r.id]) : Number(r.hours) || 0;
                         const catColor = getRoutineCatColor(r.category);
                         return (
-                          <div key={r.id} draggable onDragStart={() => setDragRoutineIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragRoutineIdx !== null && dragRoutineIdx !== idx) moveRoutineOrder(dayRoutines[dragRoutineIdx].id, r.id); setDragRoutineIdx(null); }} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`p-3 rounded-2xl border transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
+                          <div key={r.id} draggable onDragStart={() => setDragRoutineIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragRoutineIdx !== null && dragRoutineIdx !== idx) moveRoutineOrder(dayRoutines[dragRoutineIdx].id, r.id); setDragRoutineIdx(null); }} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`p-3 rounded-2xl border transition ${checked ? (dark ? 'bg-emerald-500/10 border-emerald-500/30 opacity-75' : 'bg-emerald-50 border-emerald-200 opacity-80') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-2 flex-1 min-w-0">
                                 <span className="cursor-grab text-slate-400 shrink-0 hidden sm:inline"><GripVertical className="w-4 h-4" /></span>
-                                <button onClick={() => toggleRoutineLog(r.id)} className="flex items-center gap-2.5 flex-1 text-right min-w-0">
+                                <button onClick={() => toggleRoutineLog(r.id)} className="flex items-center gap-2.5 flex-1 text-right min-w-0 active:scale-[0.98] transition">
                                   <div className={`w-5 h-5 rounded-lg flex items-center justify-center border shrink-0 ${checked ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{checked && <Check className="w-3.5 h-3.5" />}</div>
                                   <div className="min-w-0">
-                                    <p className={`text-sm font-bold truncate ${checked ? 'line-through opacity-60' : ''}`}>{r.title}</p>
+                                    <p className={`text-sm font-bold truncate flex items-center gap-1.5 ${checked ? 'line-through opacity-60' : ''}`}>
+                                      <span className="truncate">{r.title}</span>
+                                      {weightedMode && (
+                                        <span className="text-[10px] font-extrabold text-amber-500 shrink-0">{(Number(r.weight) || 1).toLocaleString('fa-IR')}★</span>
+                                      )}
+                                    </p>
                                     <p className={`text-[11px] truncate flex items-center gap-1.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
                                       <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: catColor }} />
                                       {r.category}{r.time ? ` • ${r.time}` : ''}
@@ -1283,9 +1788,9 @@ export default function App() {
                                 </button>
                               </div>
                               <div className="flex items-center gap-0.5 shrink-0">
-                                <button onClick={() => moveDayRoutineStep(idx, -1)} disabled={idx === 0} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20"><ArrowUp className="w-3.5 h-3.5" /></button>
-                                <button onClick={() => moveDayRoutineStep(idx, 1)} disabled={idx === dayRoutines.length - 1} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20"><ArrowDown className="w-3.5 h-3.5" /></button>
-                                <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500"><Edit3 className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => moveDayRoutineStep(idx, -1)} disabled={idx === 0} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20 active:scale-90 transition"><ArrowUp className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => moveDayRoutineStep(idx, 1)} disabled={idx === dayRoutines.length - 1} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20 active:scale-90 transition"><ArrowDown className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button>
                               </div>
                             </div>
                             {checked && (
@@ -1303,66 +1808,120 @@ export default function App() {
                   )}
                 </section>
 
-                <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-bold text-base flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-sky-500" /> کارهای متفرقه</h3>
-                    <button onClick={() => openAddTask()} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400"><Plus className="w-4 h-4" /> افزودن</button>
-                  </div>
-                  {dayDueBills.length > 0 && (
-                    <div className="space-y-2 mb-3">
-                      {dayDueBills.map((b) => (
-                        <div key={`due-${b.id}`} className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${dark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'}`}>
-                          <div>
-                            <p className="text-xs font-extrabold text-amber-600 dark:text-amber-300 flex items-center gap-1.5"><Receipt className="w-3.5 h-3.5" /> پرداخت: {b.title}</p>
-                            <p className="text-[11px]">{formatCurrency(b.amount)} تومان</p>
-                          </div>
-                          <button onClick={() => markBillAsPaid(b)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold">پرداخت شد</button>
-                        </div>
-                      ))}
+                <div ref={tasksSectionRef} className="space-y-4 scroll-mt-20">
+                  <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-bold text-base flex items-center gap-2"><CheckCircle2 className="w-5 h-5 text-sky-500" /> کارهای متفرقه</h3>
+                      <button onClick={() => openAddTask(null, false)} className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button>
                     </div>
-                  )}
-                  {dayTasks.length === 0 && dayDueBills.length === 0 ? (
-                    <EmptyState icon={CheckCircle2} title="کاری برای این تاریخ ثبت نشده" description="کارهای یک‌بارمصرف را اضافه کنید." actionLabel="افزودن کار جدید" onAction={() => openAddTask()} dark={dark} />
-                  ) : (
-                    <div className="space-y-2.5">
-                      {dayTasks.map((t, idx) => (
-                        <div key={t.id} draggable onDragStart={() => setDragTaskIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragTaskIdx !== null && dragTaskIdx !== idx) moveTaskOrder(dayTasks[dragTaskIdx].id, t.id); setDragTaskIdx(null); }} className={`p-3 rounded-2xl border ${t.done ? (dark ? 'bg-sky-500/10 border-sky-500/30' : 'bg-sky-50 border-sky-200') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 flex-1 min-w-0">
-                              <span className="cursor-grab text-slate-400 shrink-0 hidden sm:inline"><GripVertical className="w-4 h-4" /></span>
-                              <button onClick={() => setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !x.done } : x)))} className="flex items-center gap-2.5 flex-1 text-right min-w-0">
-                                <div className={`w-5 h-5 rounded-lg flex items-center justify-center border shrink-0 ${t.done ? 'bg-sky-500 border-sky-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{t.done && <Check className="w-3.5 h-3.5" />}</div>
+                    {dayDueBills.length > 0 && (
+                      <div className="space-y-2 mb-3">
+                        {dayDueBills.map((b) => (
+                          <div key={`due-${b.id}`} className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${dark ? 'bg-amber-500/10 border-amber-500/30' : 'bg-amber-50 border-amber-200'}`}>
+                            <div>
+                              <p className="text-xs font-extrabold text-amber-600 dark:text-amber-300 flex items-center gap-1.5"><Receipt className="w-3.5 h-3.5" /> پرداخت: {b.title}</p>
+                              <p className="text-[11px]">{formatCurrency(b.amount)} تومان</p>
+                            </div>
+                            <button onClick={() => markBillAsPaid(b)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-bold active:scale-95 transition">پرداخت شد</button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {dayTasks.length === 0 && dayDueBills.length === 0 ? (
+                      <EmptyState icon={CheckCircle2} title="کاری برای این تاریخ ثبت نشده" description="کارهای یک‌بارمصرف را اضافه کنید." actionLabel="افزودن کار جدید" onAction={() => openAddTask(null, false)} dark={dark} />
+                    ) : (
+                      <div className="space-y-2.5">
+                        {dayTasks.map((t, idx) => (
+                          <div key={t.id} draggable onDragStart={() => setDragTaskIdx(idx)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (dragTaskIdx !== null && dragTaskIdx !== idx) moveTaskOrder(dayTasks[dragTaskIdx].id, t.id); setDragTaskIdx(null); }} className={`p-3 rounded-2xl border transition ${t.done ? (dark ? 'bg-sky-500/10 border-sky-500/30 opacity-75' : 'bg-sky-50 border-sky-200 opacity-80') : dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <span className="cursor-grab text-slate-400 shrink-0 hidden sm:inline"><GripVertical className="w-4 h-4" /></span>
+                                <button onClick={() => { setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !x.done, completedDate: !x.done ? selectedDateKey : '' } : x))); if (!t.done) showToast('کار انجام شد ✓'); }} className="flex items-center gap-2.5 flex-1 text-right min-w-0 active:scale-[0.98] transition">
+                                  <div className={`w-5 h-5 rounded-lg flex items-center justify-center border shrink-0 ${t.done ? 'bg-sky-500 border-sky-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{t.done && <Check className="w-3.5 h-3.5" />}</div>
+                                  <div className="min-w-0">
+                                    <p className={`text-sm font-bold truncate flex items-center gap-1.5 ${t.done ? 'line-through opacity-60' : ''}`}>
+                                      <span className="truncate">{t.title}</span>
+                                      {weightedMode && <span className="text-[10px] font-extrabold text-amber-500 shrink-0">{(Number(t.weight) || 1).toLocaleString('fa-IR')}★</span>}
+                                    </p>
+                                    {t.note && <p className={`text-[11px] truncate ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{t.note}</p>}
+                                  </div>
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button onClick={() => moveDayTaskStep(idx, -1)} disabled={idx === 0} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20 active:scale-90 transition"><ArrowUp className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => moveDayTaskStep(idx, 1)} disabled={idx === dayTasks.length - 1} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20 active:scale-90 transition"><ArrowDown className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => openEditTask(t)} className="p-1 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => setTasks((prev) => prev.filter((x) => x.id !== t.id))} className="p-1 text-rose-500 hover:bg-rose-500/10 rounded active:scale-90 transition"><Trash2 className="w-3.5 h-3.5" /></button>
+                              </div>
+                            </div>
+                            {t.done && (
+                              <div className={`mt-2 pt-2 border-t flex items-center justify-between gap-2 ${dark ? 'border-sky-500/20' : 'border-sky-200/70'}`}>
+                                <span className="text-[11px] flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> مدت واقعی:</span>
+                                <select value={Number(t.actualHours) || 0} onChange={(e) => setTaskDuration(t.id, e.target.value)} className={`px-2.5 py-1 rounded-xl border text-xs font-bold ${dark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'}`}>
+                                  {DURATION_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
+                                </select>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* بخش جدید: کارهای در جریان / بازه‌ای (چندروزه) */}
+                  <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="font-bold text-sm flex items-center gap-2"><Clock className="w-4 h-4 text-indigo-500" /> کارهای در جریان / مهلت‌دار</h3>
+                      <button onClick={() => openAddTask(null, true)} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-500/10 text-indigo-500 active:scale-95 transition"><Plus className="w-3.5 h-3.5" /> کار بازه‌ای</button>
+                    </div>
+                    {rangeTasks.length === 0 ? (
+                      <p className={`text-xs text-center py-3 ${dark ? 'text-slate-500' : 'text-slate-400'}`}>کارهایی که چند روز فرصت دارند (مثلاً تا ۴ روز دیگه) اینجا نمایش داده می‌شوند.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {rangeTasks.map((t) => {
+                          const diff = t.dueDate ? Math.round((parseDateKey(t.dueDate) - parseDateKey(todayKey)) / 86400000) : null;
+                          const dueLabel = diff === null ? '' : diff < 0 ? `${Math.abs(diff).toLocaleString('fa-IR')} روز گذشته` : diff === 0 ? 'آخرین مهلت: امروز' : `${diff.toLocaleString('fa-IR')} روز مانده`;
+                          return (
+                            <div key={t.id} className={`p-3 rounded-2xl border flex items-center justify-between gap-2 transition ${t.done ? 'opacity-65' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                              <button
+                                onClick={() => {
+                                  setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !x.done, completedDate: !x.done ? todayKey : '' } : x)));
+                                  if (!t.done) showToast('کار مهلت‌دار انجام شد ✓');
+                                }}
+                                className="flex items-center gap-2.5 flex-1 text-right min-w-0 active:scale-[0.98] transition"
+                              >
+                                <div className={`w-5 h-5 rounded-lg flex items-center justify-center border shrink-0 ${t.done ? 'bg-indigo-500 border-indigo-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{t.done && <Check className="w-3.5 h-3.5" />}</div>
                                 <div className="min-w-0">
-                                  <p className={`text-sm font-bold truncate ${t.done ? 'line-through opacity-60' : ''}`}>{t.title}</p>
-                                  <p className={`text-[11px] truncate ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{t.note || ''}</p>
+                                  <p className={`text-sm font-bold truncate flex items-center gap-1.5 ${t.done ? 'line-through opacity-60' : ''}`}>
+                                    <span className="truncate">{t.title}</span>
+                                    {weightedMode && <span className="text-[10px] font-extrabold text-amber-500 shrink-0">{(Number(t.weight) || 1).toLocaleString('fa-IR')}★</span>}
+                                  </p>
+                                  <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                                    {dueLabel && (
+                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${diff <= 0 ? 'bg-rose-500/15 text-rose-500' : 'bg-indigo-500/15 text-indigo-500'}`}>
+                                        {dueLabel}
+                                      </span>
+                                    )}
+                                    {t.note && <span className="text-[11px] opacity-60 truncate">{t.note}</span>}
+                                  </div>
                                 </div>
                               </button>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button onClick={() => openEditTask(t)} className="p-1 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button>
+                                <button onClick={() => setTasks((prev) => prev.filter((x) => x.id !== t.id))} className="p-1 text-rose-500 hover:bg-rose-500/10 rounded active:scale-90 transition"><Trash2 className="w-3.5 h-3.5" /></button>
+                              </div>
                             </div>
-                            <div className="flex items-center gap-0.5 shrink-0">
-                              <button onClick={() => moveDayTaskStep(idx, -1)} disabled={idx === 0} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20"><ArrowUp className="w-3.5 h-3.5" /></button>
-                              <button onClick={() => moveDayTaskStep(idx, 1)} disabled={idx === dayTasks.length - 1} className="p-1 text-slate-400 hover:text-indigo-500 disabled:opacity-20"><ArrowDown className="w-3.5 h-3.5" /></button>
-                              <button onClick={() => openEditTask(t)} className="p-1 text-slate-400 hover:text-indigo-500"><Edit3 className="w-3.5 h-3.5" /></button>
-                              <button onClick={() => setTasks((prev) => prev.filter((x) => x.id !== t.id))} className="p-1 text-rose-500 hover:bg-rose-500/10 rounded"><Trash2 className="w-3.5 h-3.5" /></button>
-                            </div>
-                          </div>
-                          {t.done && (
-                            <div className={`mt-2 pt-2 border-t flex items-center justify-between gap-2 ${dark ? 'border-sky-500/20' : 'border-sky-200/70'}`}>
-                              <span className="text-[11px] flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> مدت واقعی:</span>
-                              <select value={Number(t.actualHours) || 0} onChange={(e) => setTaskDuration(t.id, e.target.value)} className={`px-2.5 py-1 rounded-xl border text-xs font-bold ${dark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'}`}>
-                                {DURATION_OPTIONS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
-                              </select>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                </div>
               </div>
             </>
           )}
 
-          {/* بخش جدید: آرشیو مستقل یادداشت‌ها */}
+          {/* آرشیو مستقل یادداشت‌ها */}
           {activeTab === 'notes' && (
             <div className="space-y-4">
               <section className={`p-4 sm:p-5 rounded-3xl border space-y-3 ${cardCls}`}>
@@ -1380,8 +1939,9 @@ export default function App() {
                       [newArchiveNoteDate]: prev[newArchiveNoteDate] ? `${prev[newArchiveNoteDate]}\n${newArchiveNoteText.trim()}` : newArchiveNoteText.trim(),
                     }));
                     setNewArchiveNoteText('');
+                    showToast('یادداشت ذخیره شد ✓');
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 active:scale-95 transition"
                 >
                   <Plus className="w-4 h-4" /> ذخیره یادداشت
                 </button>
@@ -1402,7 +1962,7 @@ export default function App() {
                               setNotes((p) => { const n = { ...p }; delete n[dKey]; return n; });
                               setNoteImages((p) => { const n = { ...p }; delete n[dKey]; return n; });
                             }}
-                            className="p-1 text-rose-500 hover:bg-rose-500/10 rounded"
+                            className="p-1 text-rose-500 hover:bg-rose-500/10 rounded active:scale-90 transition"
                             title="حذف یادداشت"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1421,14 +1981,14 @@ export default function App() {
           {activeTab === 'plan' && (
             <div className="space-y-4">
               <div className={`p-1.5 rounded-2xl border inline-flex gap-1 ${cardCls}`}>
-                <button onClick={() => setPlanSubTab('routines')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${planSubTab === 'routines' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><CalendarDays className="w-4 h-4" /> روتین‌های هفتگی</button>
-                <button onClick={() => setPlanSubTab('meds')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${planSubTab === 'meds' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Pill className="w-4 h-4" /> مدیریت داروها</button>
+                <button onClick={() => setPlanSubTab('routines')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${planSubTab === 'routines' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><CalendarDays className="w-4 h-4" /> روتین‌های هفتگی</button>
+                <button onClick={() => setPlanSubTab('meds')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${planSubTab === 'meds' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Pill className="w-4 h-4" /> مدیریت داروها</button>
               </div>
               {planSubTab === 'routines' ? (
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-bold text-base">برنامه هفتگی روتین‌ها (کشویی)</h3>
-                    <button onClick={openAddRoutine} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Plus className="w-4 h-4" /> روتین جدید</button>
+                    <button onClick={openAddRoutine} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold active:scale-95 transition dark:bg-indigo-600"><Plus className="w-4 h-4" /> روتین جدید</button>
                   </div>
                   <div className="space-y-2.5">
                     {DAYS_OF_WEEK.map((day) => {
@@ -1447,15 +2007,15 @@ export default function App() {
                                 return (
                                   <div key={r.id} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`flex items-center justify-between p-2.5 rounded-xl border ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}>
                                     <div>
-                                      <p className="text-xs font-bold">{r.title}</p>
+                                      <p className="text-xs font-bold">{r.title} {weightedMode && <span className="text-amber-500 text-[10px]">({(Number(r.weight) || 1).toLocaleString('fa-IR')}★)</span>}</p>
                                       <p className={`text-[10px] flex items-center gap-1.5 ${dark ? 'text-slate-400' : 'text-slate-500'}`}>
                                         <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: catColor }} />
                                         {r.category} • {r.hours} س
                                       </p>
                                     </div>
                                     <div className="flex items-center gap-1">
-                                      <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500"><Edit3 className="w-3.5 h-3.5" /></button>
-                                      <button onClick={() => setRoutines((prev) => prev.filter((x) => x.id !== r.id))} className="p-1 text-slate-400 hover:text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                                      <button onClick={() => openEditRoutine(r)} className="p-1 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button>
+                                      <button onClick={() => setRoutines((prev) => prev.filter((x) => x.id !== r.id))} className="p-1 text-slate-400 hover:text-rose-500 active:scale-90 transition"><Trash2 className="w-3.5 h-3.5" /></button>
                                     </div>
                                   </div>
                                 );
@@ -1471,7 +2031,7 @@ export default function App() {
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-bold text-base">مدیریت داروها و مکمل‌ها</h3>
-                    <button onClick={() => openAddMed('morning')} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Plus className="w-4 h-4" /> افزودن دارو</button>
+                    <button onClick={() => openAddMed('morning')} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold active:scale-95 transition dark:bg-indigo-600"><Plus className="w-4 h-4" /> افزودن دارو</button>
                   </div>
                   <div className="grid sm:grid-cols-3 gap-4">
                     {TIME_SLOTS.map((slot) => {
@@ -1481,7 +2041,7 @@ export default function App() {
                         <div key={slot.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-800' : 'bg-slate-50 border-slate-200/70'}`}>
                           <div className="flex items-center justify-between mb-3">
                             <span className="flex items-center gap-2 font-bold text-sm"><Icon className={`w-4 h-4 ${slot.color}`} />{slot.label}</span>
-                            <button onClick={() => openAddMed(slot.id)} className="p-1 rounded-lg bg-slate-500/10"><Plus className="w-3.5 h-3.5" /></button>
+                            <button onClick={() => openAddMed(slot.id)} className="p-1 rounded-lg bg-slate-500/10 active:scale-90 transition"><Plus className="w-3.5 h-3.5" /></button>
                           </div>
                           <div className="space-y-2">
                             {list.map((m) => (
@@ -1491,8 +2051,8 @@ export default function App() {
                                   <p className={`text-[11px] ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{m.time ? `ساعت ${m.time}` : 'بدون ساعت'}{m.dose ? ` • ${m.dose}` : ''}</p>
                                 </div>
                                 <div className="flex items-center gap-1">
-                                  <button onClick={() => openEditMed(m)} className="p-1.5 text-slate-400 hover:text-indigo-500"><Edit3 className="w-4 h-4" /></button>
-                                  <button onClick={() => setMeds((prev) => prev.filter((x) => x.id !== m.id))} className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                                  <button onClick={() => openEditMed(m)} className="p-1.5 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-4 h-4" /></button>
+                                  <button onClick={() => setMeds((prev) => prev.filter((x) => x.id !== m.id))} className="p-1.5 text-slate-400 hover:text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button>
                                 </div>
                               </div>
                             ))}
@@ -1509,9 +2069,9 @@ export default function App() {
           {activeTab === 'finance' && (
             <div className="space-y-4">
               <div className={`p-1.5 rounded-2xl border inline-flex gap-1 flex-wrap ${cardCls}`}>
-                <button onClick={() => setFinanceSubTab('accounts')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${financeSubTab === 'accounts' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Wallet className="w-4 h-4" /> حساب و تراکنش</button>
-                <button onClick={() => setFinanceSubTab('planning')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${financeSubTab === 'planning' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Layers className="w-4 h-4" /> هزینه‌های ثابت و بودجه</button>
-                <button onClick={() => setFinanceSubTab('shopping')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${financeSubTab === 'shopping' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><ShoppingCart className="w-4 h-4" /> لیست خرید</button>
+                <button onClick={() => setFinanceSubTab('accounts')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${financeSubTab === 'accounts' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Wallet className="w-4 h-4" /> حساب و تراکنش</button>
+                <button onClick={() => setFinanceSubTab('planning')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${financeSubTab === 'planning' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Layers className="w-4 h-4" /> هزینه‌های ثابت و بودجه</button>
+                <button onClick={() => setFinanceSubTab('shopping')} className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${financeSubTab === 'shopping' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><ShoppingCart className="w-4 h-4" /> لیست خرید</button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className={`p-4 rounded-2xl border ${cardCls}`}><p className="text-xs opacity-60">موجودی واقعی حساب‌ها</p><p className="text-xl font-extrabold mt-1">{formatCurrency(totalAccountsBalance)} ت</p></div>
@@ -1521,12 +2081,12 @@ export default function App() {
               {financeSubTab === 'accounts' && (
                 <div className="space-y-5">
                   <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">حساب‌ها و بانک‌ها</h3><button onClick={openAddAccount} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-500/10 text-indigo-500 text-xs font-bold"><Plus className="w-4 h-4" /> افزودن</button></div>
+                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">حساب‌ها و بانک‌ها</h3><button onClick={openAddAccount} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-500/10 text-indigo-500 text-xs font-bold active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button></div>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {accounts.map((a) => (
                         <div key={a.id} className={`p-4 rounded-2xl border flex items-center justify-between ${dark ? 'bg-slate-800/50 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
                           <div><p className="font-bold text-sm">{a.name}</p><p className="text-[11px] opacity-60">{a.type}</p><p className="font-extrabold text-sm">{formatCurrency(a.balance)} ت</p></div>
-                          <div className="flex gap-1"><button onClick={() => openEditAccount(a)} className="p-1.5 text-slate-400 hover:text-indigo-500"><Edit3 className="w-4 h-4" /></button><button onClick={() => setAccounts((p) => p.filter((x) => x.id !== a.id))} className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 className="w-4 h-4" /></button></div>
+                          <div className="flex gap-1"><button onClick={() => openEditAccount(a)} className="p-1.5 text-slate-400 hover:text-indigo-500 active:scale-90 transition"><Edit3 className="w-4 h-4" /></button><button onClick={() => setAccounts((p) => p.filter((x) => x.id !== a.id))} className="p-1.5 text-slate-400 hover:text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button></div>
                         </div>
                       ))}
                     </div>
@@ -1535,27 +2095,29 @@ export default function App() {
                     <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                       <div><h3 className="font-bold text-base">تراکنش‌های واقعی</h3><p className="text-[11px] opacity-60">درآمد: {formatCurrency(totalIncome)} • هزینه: {formatCurrency(totalExpense)}</p></div>
                       <div className="flex gap-2">
-                        <button onClick={() => openAddTrx('income')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-500 text-xs font-bold"><TrendingUp className="w-4 h-4" /> درآمد</button>
-                        <button onClick={() => openAddTrx('expense')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold"><TrendingDown className="w-4 h-4" /> هزینه</button>
+                        <button onClick={() => openAddTrx('income')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-500 text-xs font-bold active:scale-95 transition"><TrendingUp className="w-4 h-4" /> درآمد</button>
+                        <button onClick={() => openAddTrx('expense')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 text-xs font-bold active:scale-95 transition"><TrendingDown className="w-4 h-4" /> هزینه</button>
                       </div>
                     </div>
                     <div className="space-y-2">
                       {transactions.map((t) => {
                         const catColor = getFinanceCatColor(t.category);
+                        const accName = getAccountName(t.accountId);
                         return (
                           <div key={t.id} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`flex items-center justify-between p-3 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200/70'}`}>
                             <div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: catColor }}>
                                   {t.category || (t.type === 'income' ? 'درآمد' : 'هزینه')}
                                 </span>
+                                {accName && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-500/15">{accName}</span>}
                               </div>
                               <p className="text-[11px] opacity-60 mt-1">{formatPersianDate(t.date, { day: 'numeric', month: 'short' })} {t.note ? `• ${t.note}` : ''}</p>
                             </div>
                             <div className="flex items-center gap-2">
                               <span className={`font-extrabold text-sm ${t.type === 'income' ? 'text-emerald-500' : 'text-rose-500'}`}>{t.type === 'income' ? '+' : '-'}{formatCurrency(t.amount)}</span>
-                              <button onClick={() => openEditTrx(t)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button>
-                              <button onClick={() => setTransactions((p) => p.filter((x) => x.id !== t.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button>
+                              <button onClick={() => openEditTrx(t)} className="p-1 text-slate-400 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button>
+                              <button onClick={() => deleteTransaction(t)} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-3.5 h-3.5" /></button>
                             </div>
                           </div>
                         );
@@ -1567,22 +2129,39 @@ export default function App() {
               {financeSubTab === 'planning' && (
                 <div className="space-y-5">
                   <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">هزینه‌های ثابت ماهانه</h3><button onClick={openAddBill} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"><Plus className="w-4 h-4" /> افزودن</button></div>
+                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">هزینه‌های ثابت ماهانه</h3><button onClick={openAddBill} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button></div>
                     <div className="space-y-2.5">
-                      {fixedBills.map((b) => (
-                        <div key={b.id} className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${b.paid ? 'opacity-60' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                          <div><p className={`text-sm font-bold ${b.paid ? 'line-through' : ''}`}>{b.title}</p><p className="text-[11px] opacity-60">{formatCurrency(b.amount)} تومان</p></div>
-                          <div className="flex items-center gap-2">
-                            {b.paid ? <button onClick={() => toggleBillUnpaid(b.id)} className="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-bold">لغو</button> : <button onClick={() => markBillAsPaid(b)} className="px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold">پرداخت شد</button>}
-                            <button onClick={() => openEditBill(b)} className="p-1 text-slate-400"><Edit3 className="w-4 h-4" /></button>
-                            <button onClick={() => setFixedBills((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                      {sortedFixedBills.map((b) => {
+                        const catColor = getFinanceCatColor(b.category);
+                        const accName = getAccountName(b.accountId);
+                        return (
+                          <div key={b.id} style={{ borderRightWidth: '4px', borderRightColor: catColor }} className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition ${b.paid ? 'opacity-60' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className={`text-sm font-bold ${b.paid ? 'line-through' : ''}`}>{b.title}</p>
+                                {b.category && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: catColor }}>{b.category}</span>}
+                              </div>
+                              <p className="text-[11px] opacity-65 mt-0.5">
+                                {formatCurrency(b.amount)} تومان
+                                {accName ? ` • از: ${accName}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {b.paid ? (
+                                <button onClick={() => toggleBillUnpaid(b)} className="px-3 py-1 rounded-xl bg-slate-500/15 text-xs font-bold active:scale-95 transition">لغو</button>
+                              ) : (
+                                <button onClick={() => markBillAsPaid(b)} className="px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold active:scale-95 transition">پرداخت شد</button>
+                              )}
+                              <button onClick={() => openEditBill(b)} className="p-1 text-slate-400 active:scale-90 transition"><Edit3 className="w-4 h-4" /></button>
+                              <button onClick={() => setFixedBills((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </section>
                   <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">بودجه‌بندی پاکتی</h3><button onClick={openAddBudget} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"><Plus className="w-4 h-4" /> افزودن</button></div>
+                    <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">بودجه‌بندی پاکتی</h3><button onClick={openAddBudget} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button></div>
                     <div className="grid sm:grid-cols-2 gap-3">
                       {budgetStatuses.map((b) => {
                         const catColor = getFinanceCatColor(b.category);
@@ -1590,7 +2169,7 @@ export default function App() {
                           <div key={b.id} className={`p-4 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                             <div className="flex justify-between mb-2">
                               <p className="font-bold text-sm flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: catColor }} />{b.category}</p>
-                              <div className="flex gap-1"><button onClick={() => openEditBudget(b)} className="p-1 text-slate-400"><Edit3 className="w-3.5 h-3.5" /></button><button onClick={() => setBudgets((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500"><Trash2 className="w-3.5 h-3.5" /></button></div>
+                              <div className="flex gap-1"><button onClick={() => openEditBudget(b)} className="p-1 text-slate-400 active:scale-90 transition"><Edit3 className="w-3.5 h-3.5" /></button><button onClick={() => setBudgets((p) => p.filter((x) => x.id !== b.id))} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-3.5 h-3.5" /></button></div>
                             </div>
                             <div className={`h-2 rounded-full overflow-hidden mb-1.5 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full rounded-full" style={{ width: `${Math.min(100, b.pct)}%`, backgroundColor: b.remaining < 0 ? '#f43f5e' : catColor }} /></div>
                             <p className="text-[11px] font-bold">{formatCurrency(b.spent)} از {formatCurrency(b.limit)} ت ({b.pct}٪)</p>
@@ -1603,15 +2182,15 @@ export default function App() {
               )}
               {financeSubTab === 'shopping' && (
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">لیست خریدهای خرد</h3><button onClick={openAddShop} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"><Plus className="w-4 h-4" /> افزودن</button></div>
+                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">لیست خریدهای خرد</h3><button onClick={openAddShop} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition"><Plus className="w-4 h-4" /> افزودن</button></div>
                   <div className="space-y-2.5">
-                    {shopping.map((item) => (
-                      <div key={item.id} className={`flex items-center justify-between p-3.5 rounded-2xl border ${item.bought ? 'opacity-60' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
-                        <button onClick={() => setShopping((p) => p.map((x) => (x.id === item.id ? { ...x, bought: !x.bought } : x)))} className="flex items-center gap-3 flex-1 text-right">
+                    {sortedShopping.map((item) => (
+                      <div key={item.id} className={`flex items-center justify-between p-3.5 rounded-2xl border transition ${item.bought ? 'opacity-60' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                        <button onClick={() => setShopping((p) => p.map((x) => (x.id === item.id ? { ...x, bought: !x.bought } : x)))} className="flex items-center gap-3 flex-1 text-right active:scale-[0.98] transition">
                           <div className={`w-5 h-5 rounded-lg flex items-center justify-center border ${item.bought ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300 bg-white'}`}>{item.bought && <Check className="w-3.5 h-3.5" />}</div>
                           <div><p className={`text-sm font-bold ${item.bought ? 'line-through' : ''}`}>{item.title}</p></div>
                         </button>
-                        <div className="flex gap-1"><button onClick={() => openEditShop(item)} className="p-1 text-slate-400"><Edit3 className="w-4 h-4" /></button><button onClick={() => setShopping((p) => p.filter((x) => x.id !== item.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button></div>
+                        <div className="flex gap-1"><button onClick={() => openEditShop(item)} className="p-1 text-slate-400 active:scale-90 transition"><Edit3 className="w-4 h-4" /></button><button onClick={() => setShopping((p) => p.filter((x) => x.id !== item.id))} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button></div>
                       </div>
                     ))}
                   </div>
@@ -1624,9 +2203,14 @@ export default function App() {
             <div className="space-y-5">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h3 className="font-bold text-sm sm:text-base">تحلیل جامع عملکرد و زمان</h3>
-                <div className="flex items-center gap-1.5">
-                  {[7, 14, 30].map((r) => (
-                    <button key={r} onClick={() => setReportRange(r)} className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition ${reportRange === r ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-white text-slate-600'}`}>{r.toLocaleString('fa-IR')} روز</button>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[
+                    { val: 7, label: '۷ روزه' },
+                    { val: 14, label: '۱۴ روزه' },
+                    { val: 30, label: '۳۰ روزه' },
+                    { val: 365, label: 'سالیانه' },
+                  ].map((r) => (
+                    <button key={r.val} onClick={() => setReportRange(r.val)} className={`px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition ${reportRange === r.val ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800 text-slate-300' : 'border-slate-200 bg-white text-slate-600'}`}>{r.label}</button>
                   ))}
                 </div>
               </div>
@@ -1637,9 +2221,57 @@ export default function App() {
                 <div className={`p-4 rounded-2xl border ${cardCls}`}><p className="text-xs opacity-60">اهداف تکمیل‌شده</p><p className="text-2xl font-extrabold mt-1">{completedGoalsCount.toLocaleString('fa-IR')} / {goals.length.toLocaleString('fa-IR')}</p></div>
               </div>
               <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                <div className="mb-4"><h3 className="font-bold text-base">نمودار روند عملکرد روزانه (بدون اثر داروها)</h3></div>
-                <PerformanceLineChart data={reportData} dark={dark} />
+                <div className="mb-4"><h3 className="font-bold text-base">نمودار ترکیبی روند پایبندی و حجم کار {reportRange === 365 ? '(نمای ماهانه)' : ''}</h3></div>
+                <PerformanceLineChart data={chartReportData} dark={dark} weightedMode={weightedMode} />
               </section>
+
+              {/* تحلیل تفکیکی روتین‌ها */}
+              <section className={`p-4 sm:p-5 rounded-3xl border space-y-4 ${cardCls}`}>
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <h3 className="font-bold text-base flex items-center gap-2"><CalendarDays className="w-5 h-5 text-emerald-500" /> تحلیل تفکیکی روتین‌ها</h3>
+                  <span className="text-xs opacity-65">مجموع: {routineBreakdown.totalDone.toLocaleString('fa-IR')} انجام‌شده از {routineBreakdown.totalScheduled.toLocaleString('fa-IR')} نوبت</span>
+                </div>
+                {routineBreakdown.list.length === 0 ? (
+                  <p className="text-xs opacity-50 text-center py-4">در این بازه زمانی روتینی برنامه‌ریزی نشده است.</p>
+                ) : (
+                  <>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      {routineBreakdown.strongest && (
+                        <div className={`p-3 rounded-2xl border ${dark ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-emerald-50 border-emerald-200'}`}>
+                          <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">پایبندترین روتین</p>
+                          <p className="text-sm font-extrabold mt-0.5">{routineBreakdown.strongest.title} ({routineBreakdown.strongest.pct.toLocaleString('fa-IR')}٪)</p>
+                        </div>
+                      )}
+                      {routineBreakdown.weakest && (
+                        <div className={`p-3 rounded-2xl border ${dark ? 'bg-rose-500/10 border-rose-500/30' : 'bg-rose-50 border-rose-200'}`}>
+                          <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">بیشترین نیاز به توجه</p>
+                          <p className="text-sm font-extrabold mt-0.5">{routineBreakdown.weakest.title} ({routineBreakdown.weakest.pct.toLocaleString('fa-IR')}٪)</p>
+                        </div>
+                      )}
+                    </div>
+                    <div className="space-y-2.5">
+                      {routineBreakdown.list.map((r) => (
+                        <div key={r.id} className={`p-3 rounded-2xl border ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-xs font-bold flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
+                              {r.title}
+                            </span>
+                            <span className="text-xs font-extrabold">{r.pct.toLocaleString('fa-IR')}٪</span>
+                          </div>
+                          <div className={`h-2 rounded-full overflow-hidden mb-1.5 ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}>
+                            <div className="h-full rounded-full transition-all duration-300" style={{ width: `${r.pct}%`, backgroundColor: r.color }} />
+                          </div>
+                          <p className="text-[11px] opacity-65">
+                            {r.done.toLocaleString('fa-IR')} از {r.scheduled.toLocaleString('fa-IR')} بار انجام شده • {r.missed.toLocaleString('fa-IR')} بار انجام نشده
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+
               <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                 <div className="mb-4"><h3 className="font-bold text-base flex items-center gap-2"><PieChart className="w-5 h-5 text-indigo-500" /> میانگین تخصیص زمان روزانه</h3></div>
                 <TimeAllocationDonut items={timeAllocation.items} avgDailyHours={timeAllocation.avgDailyHours} dark={dark} />
@@ -1647,7 +2279,7 @@ export default function App() {
               <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                 <h3 className="font-bold text-base mb-1 flex items-center gap-2"><Calendar className="w-5 h-5 text-indigo-500" /> تقویم ماهانه عملکرد</h3>
                 <p className="text-xs opacity-60 mb-4">یک کشوی واحد برای هر روز شامل انجام‌شده‌ها، انجام‌نشده‌ها و یادداشت/عکس.</p>
-                <MonthlyJalaliCalendar routines={routines} tasks={tasks} logs={logs} notes={notes} noteImages={noteImages} reminders={reminders} transactions={transactions} onQuickAdd={(dKey) => openAddTask(dKey)} dark={dark} />
+                <MonthlyJalaliCalendar routines={routines} tasks={tasks} logs={logs} notes={notes} noteImages={noteImages} reminders={reminders} transactions={transactions} onQuickAdd={(dKey) => openAddTask(dKey, false)} dark={dark} />
               </section>
             </div>
           )}
@@ -1655,37 +2287,36 @@ export default function App() {
           {activeTab === 'goals' && (
             <div className="space-y-4">
               <div className={`p-1.5 rounded-2xl border inline-flex gap-1 ${cardCls}`}>
-                <button onClick={() => setGoalsSubTab('goals')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${goalsSubTab === 'goals' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Target className="w-4 h-4" /> اهداف و جوایز</button>
-                <button onClick={() => setGoalsSubTab('challenges')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${goalsSubTab === 'challenges' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><ShieldCheck className="w-4 h-4" /> چالش‌ها و ترک عادت</button>
+                <button onClick={() => setGoalsSubTab('goals')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${goalsSubTab === 'goals' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><Target className="w-4 h-4" /> اهداف و جوایز</button>
+                <button onClick={() => setGoalsSubTab('challenges')} className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 active:scale-95 transition ${goalsSubTab === 'challenges' ? (dark ? 'bg-indigo-600 text-white' : 'bg-slate-900 text-white') : dark ? 'text-slate-400' : 'text-slate-600'}`}><ShieldCheck className="w-4 h-4" /> چالش‌ها و ترک عادت</button>
               </div>
               {goalsSubTab === 'goals' ? (
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">اهداف شخصی و جوایز</h3><button onClick={openAddGoal} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Plus className="w-4 h-4" /> هدف جدید</button></div>
+                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">اهداف شخصی و جوایز</h3><button onClick={openAddGoal} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold active:scale-95 transition dark:bg-indigo-600"><Plus className="w-4 h-4" /> هدف جدید</button></div>
                   <div className="grid sm:grid-cols-2 gap-4">
-                    {goals.map((g) => {
-                      const subs = Array.isArray(g.subGoals) ? g.subGoals : [];
+                    {sortedGoals.map((g) => {
+                      const subs = sortDoneToBottom(Array.isArray(g.subGoals) ? g.subGoals : [], (s) => !!s.done);
                       const isOpen = !!openGoalSubs[g.id];
                       const doneSubs = subs.filter((s) => s.done).length;
                       return (
-                        <div key={g.id} className={`p-4 rounded-2xl border space-y-2.5 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
+                        <div key={g.id} className={`p-4 rounded-2xl border space-y-2.5 transition ${g.completed ? 'opacity-70' : ''} ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex items-start gap-2.5">
-                              <button onClick={() => toggleGoalComplete(g)} className={`w-6 h-6 mt-0.5 rounded-lg border flex items-center justify-center shrink-0 ${g.completed ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-500' : 'border-slate-300 bg-white'}`}>{g.completed && <Check className="w-4 h-4" />}</button>
+                              <button onClick={() => toggleGoalComplete(g)} className={`w-6 h-6 mt-0.5 rounded-lg border flex items-center justify-center shrink-0 active:scale-90 transition ${g.completed ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-500' : 'border-slate-300 bg-white'}`}>{g.completed && <Check className="w-4 h-4" />}</button>
                               <div>
                                 <p className={`font-bold text-sm ${g.completed ? 'line-through opacity-75' : ''}`}>{g.title}</p>
                                 <p className="text-[11px] opacity-60">{g.category} • {Number(g.progress) || 0}٪</p>
                               </div>
                             </div>
                             <div className="flex items-center gap-1">
-                              <button onClick={() => setShareCard({ title: g.title, badge: `${g.progress}٪ پیشرفت هدف`, subtitle: g.category })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="اشتراک‌گذاری در استوری"><Share2 className="w-4 h-4" /></button>
-                              <button onClick={() => openEditGoal(g)} className="p-1 text-slate-400"><Edit3 className="w-4 h-4" /></button>
-                              <button onClick={() => setGoals((p) => p.filter((x) => x.id !== g.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                              <button onClick={() => setShareCard({ title: g.title, badge: `${g.progress}٪ پیشرفت هدف`, subtitle: g.category })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded active:scale-90 transition" title="اشتراک‌گذاری در استوری"><Share2 className="w-4 h-4" /></button>
+                              <button onClick={() => openEditGoal(g)} className="p-1 text-slate-400 active:scale-90 transition"><Edit3 className="w-4 h-4" /></button>
+                              <button onClick={() => setGoals((p) => p.filter((x) => x.id !== g.id))} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button>
                             </div>
                           </div>
 
                           <div className={`h-2 rounded-full overflow-hidden ${dark ? 'bg-slate-700' : 'bg-slate-200'}`}><div className="h-full bg-indigo-600 rounded-full transition-all" style={{ width: `${Math.min(100, Number(g.progress) || 0)}%` }} /></div>
 
-                          {/* بخش کشویی زیرهدف‌های چندتایی */}
                           <div className={`rounded-xl border overflow-hidden ${dark ? 'border-slate-700 bg-slate-900/40' : 'border-slate-200 bg-white'}`}>
                             <button type="button" onClick={() => setOpenGoalSubs((p) => ({ ...p, [g.id]: !p[g.id] }))} className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold">
                               <span>زیرهدف‌ها ({doneSubs.toLocaleString('fa-IR')}/{subs.length.toLocaleString('fa-IR')})</span>
@@ -1699,7 +2330,7 @@ export default function App() {
                                   <div className="space-y-1.5">
                                     {subs.map((sub) => (
                                       <div key={sub.id} className="flex items-center justify-between gap-2 text-xs">
-                                        <button type="button" onClick={() => toggleSubGoal(g.id, sub.id)} className="flex items-center gap-2 flex-1 text-right">
+                                        <button type="button" onClick={() => toggleSubGoal(g.id, sub.id)} className="flex items-center gap-2 flex-1 text-right active:scale-[0.98] transition">
                                           <div className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 ${sub.done ? 'bg-emerald-500 border-emerald-500 text-white' : dark ? 'border-slate-600' : 'border-slate-300'}`}>
                                             {sub.done && <Check className="w-3 h-3" />}
                                           </div>
@@ -1722,7 +2353,7 @@ export default function App() {
                               placeholder="افزودن زیرهدف جدید..."
                               className={`flex-1 px-2.5 py-1.5 rounded-lg border text-[11px] ${dark ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'}`}
                             />
-                            <button type="button" onClick={() => addQuickSubGoal(g.id)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold">تأیید</button>
+                            <button type="button" onClick={() => addQuickSubGoal(g.id)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-bold active:scale-95 transition">تأیید</button>
                           </div>
                         </div>
                       );
@@ -1731,11 +2362,10 @@ export default function App() {
                 </section>
               ) : (
                 <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
-                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">چالش‌ها و ترک عادت</h3><button onClick={openAddChallenge} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Plus className="w-4 h-4" /> چالش جدید</button></div>
+                  <div className="flex items-center justify-between mb-4"><h3 className="font-bold text-base">چالش‌ها و ترک عادت</h3><button onClick={openAddChallenge} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold active:scale-95 transition dark:bg-indigo-600"><Plus className="w-4 h-4" /> چالش جدید</button></div>
                   <div className="grid sm:grid-cols-2 gap-4">
                     {challenges.map((c) => {
                       const logsMap = c.logs || {};
-                      const todayVal = logsMap[todayKey];
                       const targetDays = Number(c.targetDays) || 30;
                       const startKey = c.startDate || todayKey;
                       const blocks = Array.from({ length: targetDays }, (_, idx) => {
@@ -1751,6 +2381,9 @@ export default function App() {
                         return { dKey, dayNum: idx + 1, status, val };
                       });
                       const successDays = blocks.filter((b) => b.status === 'pass').length;
+                      const activeKey = selectedChallengeDays[c.id] || blocks.find((b) => b.dKey === todayKey)?.dKey || blocks[0]?.dKey;
+                      const activeBlock = blocks.find((b) => b.dKey === activeKey) || blocks[0];
+
                       return (
                         <div key={c.id} className={`p-4 rounded-2xl border space-y-3 ${dark ? 'bg-slate-800/40 border-slate-700' : 'bg-slate-50 border-slate-200'}`}>
                           <div className="flex items-start justify-between gap-2">
@@ -1762,44 +2395,68 @@ export default function App() {
                               </p>
                             </div>
                             <div className="flex items-center gap-1">
-                              <button onClick={() => setShareCard({ title: c.title, badge: `${successDays} روز استمرار 🔥`, subtitle: `چالش ${targetDays} روزه` })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded" title="کارت استوری اینستاگرام"><Share2 className="w-4 h-4" /></button>
-                              <button onClick={() => setChallenges((p) => p.filter((x) => x.id !== c.id))} className="p-1 text-rose-500"><Trash2 className="w-4 h-4" /></button>
+                              <button onClick={() => setShareCard({ title: c.title, badge: `${successDays} روز استمرار 🔥`, subtitle: `چالش ${targetDays} روزه` })} className="p-1 text-indigo-500 hover:bg-indigo-500/10 rounded active:scale-90 transition" title="کارت استوری اینستاگرام"><Share2 className="w-4 h-4" /></button>
+                              <button onClick={() => setChallenges((p) => p.filter((x) => x.id !== c.id))} className="p-1 text-rose-500 active:scale-90 transition"><Trash2 className="w-4 h-4" /></button>
                             </div>
                           </div>
 
-                          {/* نمایش بلوکی ۳۰ روزه (سبز = موفق، قرمز = لغزش/بیشتر از سقف) */}
+                          {/* باکس‌های کلیک‌خور ۳۰ روزه */}
                           <div className="grid grid-cols-10 gap-1">
                             {blocks.map((b) => {
+                              const isSelected = activeBlock?.dKey === b.dKey;
                               const cls =
                                 b.status === 'pass'
                                   ? 'bg-emerald-500 border-emerald-500 text-white'
                                   : b.status === 'fail'
                                   ? 'bg-rose-500 border-rose-500 text-white'
                                   : b.status === 'missed'
-                                  ? 'bg-rose-500/25 border-rose-500/40'
+                                  ? 'bg-rose-500/20 border-rose-500/40'
                                   : dark
                                   ? 'bg-slate-700/60 border-slate-600'
                                   : 'bg-white border-slate-200';
                               return (
-                                <div key={b.dKey} title={`روز ${b.dayNum} (${formatPersianDate(b.dKey, { day: 'numeric', month: 'short' })})`} className={`h-6 rounded-md border flex items-center justify-center text-[9px] font-bold ${cls}`}>
+                                <button
+                                  type="button"
+                                  key={b.dKey}
+                                  onClick={() => setSelectedChallengeDays((prev) => ({ ...prev, [c.id]: b.dKey }))}
+                                  title={`روز ${b.dayNum} (${formatPersianDate(b.dKey, { day: 'numeric', month: 'short' })})`}
+                                  className={`h-7 rounded-md border flex items-center justify-center text-[10px] font-bold active:scale-90 transition ${cls} ${isSelected ? 'ring-2 ring-indigo-500 scale-105 z-10' : ''}`}
+                                >
                                   {b.dayNum}
-                                </div>
+                                </button>
                               );
                             })}
                           </div>
 
+                          {/* نمایش وضعیت باکس انتخاب‌شده + بازخورد فوری */}
+                          {activeBlock && (
+                            <div className={`px-3 py-2 rounded-xl text-[11px] flex items-center justify-between gap-2 ${dark ? 'bg-slate-900/60' : 'bg-white border border-slate-200/70'}`}>
+                              <span>
+                                <strong>روز {activeBlock.dayNum.toLocaleString('fa-IR')}</strong> ({formatPersianDate(activeBlock.dKey, { day: 'numeric', month: 'short' })}):{' '}
+                                {activeBlock.val === undefined
+                                  ? 'ثبت‌نشده'
+                                  : c.mode === 'avoid'
+                                  ? activeBlock.val === 'pass' ? 'موفق ✓' : 'لغزش ✕'
+                                  : `${activeBlock.val} دقیقه (${activeBlock.status === 'pass' ? 'موفق ✓' : 'بیش از سقف'})`}
+                              </span>
+                              {challengeFeedback[c.id] && (
+                                <span className="text-emerald-500 font-extrabold shrink-0">{challengeFeedback[c.id]}</span>
+                              )}
+                            </div>
+                          )}
+
                           {c.mode === 'avoid' ? (
                             <div className="grid grid-cols-2 gap-2">
-                              <button onClick={() => logChallengeDay(c.id, 'pass')} className={`py-2 rounded-xl text-xs font-bold border ${todayVal === 'pass' ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>امروز موفق بودم</button>
-                              <button onClick={() => logChallengeDay(c.id, 'fail')} className={`py-2 rounded-xl text-xs font-bold border ${todayVal === 'fail' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>لغزش داشتم</button>
+                              <button onClick={() => logChallengeDay(c, activeBlock.dKey, activeBlock.dayNum, 'pass')} className={`py-2 rounded-xl text-xs font-bold border active:scale-95 transition ${activeBlock?.val === 'pass' ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>روز {activeBlock?.dayNum} موفق بود</button>
+                              <button onClick={() => logChallengeDay(c, activeBlock.dKey, activeBlock.dayNum, 'fail')} className={`py-2 rounded-xl text-xs font-bold border active:scale-95 transition ${activeBlock?.val === 'fail' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'}`}>لغزش داشتم</button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
                               <input
                                 type="number"
                                 min="0"
-                                placeholder={`مصرف امروز (دقیقه، سقف ${c.dailyLimitMin})`}
-                                value={challengeMinuteInputs[c.id] ?? (typeof todayVal === 'number' ? todayVal : '')}
+                                placeholder={`مصرف روز ${activeBlock?.dayNum} (دقیقه)`}
+                                value={challengeMinuteInputs[c.id] ?? (typeof activeBlock?.val === 'number' ? activeBlock.val : '')}
                                 onChange={(e) => setChallengeMinuteInputs((p) => ({ ...p, [c.id]: e.target.value }))}
                                 className={inputCls}
                               />
@@ -1807,11 +2464,11 @@ export default function App() {
                                 type="button"
                                 onClick={() => {
                                   const min = Number(challengeMinuteInputs[c.id] ?? 0);
-                                  logChallengeDay(c.id, min);
+                                  logChallengeDay(c, activeBlock.dKey, activeBlock.dayNum, min);
                                 }}
-                                className="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0"
+                                className="px-3.5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0 active:scale-95 transition"
                               >
-                                ثبت امروز
+                                ثبت روز {activeBlock?.dayNum}
                               </button>
                             </div>
                           )}
@@ -1824,15 +2481,13 @@ export default function App() {
               <section className={`p-4 sm:p-5 rounded-3xl border ${cardCls}`}>
                 <h3 className="font-bold text-base mb-1">پشتیبان‌گیری و بازیابی اطلاعات</h3>
                 <div className="flex flex-wrap gap-3 mt-3">
-                  <button onClick={handleExport} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold dark:bg-indigo-600"><Download className="w-4 h-4" /> دانلود بکاپ</button>
-                  <button onClick={() => fileInputRef.current?.click()} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-bold ${dark ? 'border-slate-700' : 'border-slate-200'}`}><Upload className="w-4 h-4" /> بازیابی از فایل</button>
+                  <button onClick={handleExport} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold active:scale-95 transition dark:bg-indigo-600"><Download className="w-4 h-4" /> دانلود بکاپ</button>
+                  <button onClick={() => fileInputRef.current?.click()} className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${dark ? 'border-slate-700' : 'border-slate-200'}`}><Upload className="w-4 h-4" /> بازیابی از فایل</button>
                   <input ref={fileInputRef} type="file" accept="application/json" onChange={handleImport} className="hidden" />
                 </div>
               </section>
             </div>
           )}
-
-          {activeTab === 'together' && <Together dark={dark} />}
         </div>
       </main>
 
@@ -1842,7 +2497,7 @@ export default function App() {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
-            <button key={item.id} onClick={() => setActiveTab(item.id)} className={`relative flex flex-col items-center gap-1 px-2 py-1 rounded-xl transition ${active ? (dark ? 'text-indigo-400' : 'text-slate-900') : dark ? 'text-slate-500' : 'text-slate-400'}`}>
+            <button key={item.id} onClick={() => setActiveTab(item.id)} className={`relative flex flex-col items-center gap-1 px-2 py-1 rounded-xl active:scale-90 transition ${active ? (dark ? 'text-indigo-400' : 'text-slate-900') : dark ? 'text-slate-500' : 'text-slate-400'}`}>
               <Icon className={`w-5 h-5 ${active ? 'scale-110' : ''} transition-transform`} />
               <span className="text-[10px] font-bold">{item.label}</span>
             </button>
@@ -1867,7 +2522,7 @@ export default function App() {
               </div>
               <p className="text-center text-[11px] opacity-80">ساخته‌شده با پلنر زروان ✨</p>
             </div>
-            <button onClick={() => setShareCard(null)} className="w-full py-2.5 rounded-2xl bg-white text-slate-900 font-bold text-xs">بستن (از کارت اسکرین‌شات بگیرید)</button>
+            <button onClick={() => setShareCard(null)} className="w-full py-2.5 rounded-2xl bg-white text-slate-900 font-bold text-xs active:scale-95 transition">بستن (از کارت اسکرین‌شات بگیرید)</button>
           </div>
         </div>
       )}
@@ -1878,12 +2533,12 @@ export default function App() {
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center mx-auto mb-4 shadow-lg"><Trophy className="w-9 h-9" /></div>
             <h3 className="font-extrabold text-xl mb-1">آفرین! تکمیل شد 🎉</h3>
             <p className="text-sm mb-4">«{rewardPopup.title}» با موفقیت انجام شد.</p>
-            <button onClick={() => setRewardPopup(null)} className="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm">عالی، گرفتم!</button>
+            <button onClick={() => setRewardPopup(null)} className="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold text-sm active:scale-95 transition">عالی، گرفتم!</button>
           </div>
         </div>
       )}
 
-      {/* مودال یادآور دقیق سر ساعت */}
+      {/* مودال یادآور دقیق */}
       <Modal open={modal.type === 'reminder'} onClose={() => setModal({ type: null, item: null })} title="افزودن یادآور دقیق" dark={dark}>
         <form onSubmit={saveReminder} className="space-y-4">
           <input required value={reminderForm.title} onChange={(e) => setReminderForm({ ...reminderForm, title: e.target.value })} placeholder="مثلاً تولد علی، تماس با فلانی..." className={inputCls} />
@@ -1903,7 +2558,7 @@ export default function App() {
             <input type="checkbox" checked={reminderForm.repeatYearly} onChange={(e) => setReminderForm({ ...reminderForm, repeatYearly: e.target.checked })} />
             تکرار سالانه (مناسب برای تولدها)
           </label>
-          <button type="submit" className="w-full py-3 rounded-xl bg-amber-500 text-white text-sm font-bold">ثبت و زمان‌بندی یادآور</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-amber-500 text-white text-sm font-bold active:scale-95 transition">ثبت و زمان‌بندی یادآور</button>
         </form>
       </Modal>
 
@@ -1916,13 +2571,13 @@ export default function App() {
             <input type="time" value={medForm.time} onChange={(e) => setMedForm({ ...medForm, time: e.target.value })} className={inputCls} />
           </div>
           <div className="grid grid-cols-3 gap-2">
-            {TIME_SLOTS.map((s) => (<button type="button" key={s.id} onClick={() => setMedForm({ ...medForm, slot: s.id })} className={`py-2.5 rounded-xl border text-xs font-bold ${medForm.slot === s.id ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{s.label}</button>))}
+            {TIME_SLOTS.map((s) => (<button type="button" key={s.id} onClick={() => setMedForm({ ...medForm, slot: s.id })} className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${medForm.slot === s.id ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{s.label}</button>))}
           </div>
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
-      {/* مودال روتین با دسته‌بندی‌های ماندگار و رنگی */}
+      {/* مودال روتین با دسته‌بندی رنگی و وزن اختیاری */}
       <Modal open={modal.type === 'routine'} onClose={() => setModal({ type: null, item: null })} title="روتین" dark={dark}>
         <form onSubmit={saveRoutine} className="space-y-4">
           <input required value={routineForm.title} onChange={(e) => setRoutineForm({ ...routineForm, title: e.target.value })} placeholder="عنوان روتین" className={inputCls} />
@@ -1930,13 +2585,23 @@ export default function App() {
             <input type="time" value={routineForm.time} onChange={(e) => setRoutineForm({ ...routineForm, time: e.target.value })} className={inputCls} />
             <select value={Number(routineForm.hours) || 1} onChange={(e) => setRoutineForm({ ...routineForm, hours: Number(e.target.value) })} className={inputCls}>{DURATION_OPTIONS.filter((o) => o.value > 0).map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}</select>
           </div>
+          {weightedMode && (
+            <div>
+              <label className="block text-xs font-bold mb-1.5">درجه اهمیت (امتیاز)</label>
+              <div className="grid grid-cols-3 gap-2">
+                {WEIGHT_OPTIONS.map((w) => (
+                  <button type="button" key={w.value} onClick={() => setRoutineForm({ ...routineForm, weight: w.value })} className={`py-2 rounded-xl border text-xs font-bold active:scale-95 transition ${routineForm.weight === w.value ? 'bg-amber-500 border-amber-500 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{w.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="space-y-2">
             <label className="block text-xs font-bold">دسته‌بندی (انتخاب یا ساخت جدید)</label>
             <div className="flex flex-wrap gap-1.5">
               {routineCategories.map((cat) => {
                 const selected = routineForm.category === cat.name;
                 return (
-                  <button type="button" key={cat.name} onClick={() => setRoutineForm({ ...routineForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border transition">
+                  <button type="button" key={cat.name} onClick={() => setRoutineForm({ ...routineForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition">
                     {cat.name}
                   </button>
                 );
@@ -1945,46 +2610,76 @@ export default function App() {
             <div className="flex items-center gap-1.5 pt-1">
               <input value={newRoutineCatName} onChange={(e) => setNewRoutineCatName(e.target.value)} placeholder="دسته جدید..." className="flex-1 px-2.5 py-1.5 rounded-xl border text-xs bg-transparent border-slate-300 dark:border-slate-700" />
               <input type="color" value={newRoutineCatColor} onChange={(e) => setNewRoutineCatColor(e.target.value)} className="w-8 h-8 rounded-lg border-0 cursor-pointer" />
-              <button type="button" onClick={addRoutineCategory} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ افزودن</button>
+              <button type="button" onClick={addRoutineCategory} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition">+ افزودن</button>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">{DAYS_OF_WEEK.map((d) => { const selected = routineForm.days.includes(d); return (<button type="button" key={d} onClick={() => setRoutineForm((prev) => ({ ...prev, days: selected ? prev.days.filter((x) => x !== d) : [...prev.days, d] }))} className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${selected ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{d}</button>); })}</div>
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <div className="flex flex-wrap gap-1.5">{DAYS_OF_WEEK.map((d) => { const selected = routineForm.days.includes(d); return (<button type="button" key={d} onClick={() => setRoutineForm((prev) => ({ ...prev, days: selected ? prev.days.filter((x) => x !== d) : [...prev.days, d] }))} className={`px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition ${selected ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{d}</button>); })}</div>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
+      {/* مودال کار متفرقه (روزانه یا بازه‌ای/چندروزه + وزن اختیاری) */}
       <Modal open={modal.type === 'task'} onClose={() => setModal({ type: null, item: null })} title="کار متفرقه" dark={dark}>
         <form onSubmit={saveTask} className="space-y-4">
           <input required value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} placeholder="عنوان کار" className={inputCls} />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setTaskForm({ ...taskForm, isRange: false })} className={`py-2 rounded-xl border text-xs font-bold active:scale-95 transition ${!taskForm.isRange ? 'bg-sky-600 border-sky-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>فقط برای این روز</button>
+            <button type="button" onClick={() => setTaskForm({ ...taskForm, isRange: true, dueDate: taskForm.dueDate || addDaysToKey(todayKey, 4) })} className={`py-2 rounded-xl border text-xs font-bold active:scale-95 transition ${taskForm.isRange ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>کار بازه‌ای / مهلت‌دار</button>
+          </div>
+          {taskForm.isRange && (
+            <div>
+              <label className="block text-xs font-bold mb-1.5">مهلت انجام (تا چه تاریخی؟)</label>
+              <PersianDatePicker value={taskForm.dueDate} onChange={(v) => setTaskForm({ ...taskForm, dueDate: v })} dark={dark} />
+            </div>
+          )}
+          {weightedMode && (
+            <div>
+              <label className="block text-xs font-bold mb-1.5">درجه اهمیت (امتیاز)</label>
+              <div className="grid grid-cols-3 gap-2">
+                {WEIGHT_OPTIONS.map((w) => (
+                  <button type="button" key={w.value} onClick={() => setTaskForm({ ...taskForm, weight: w.value })} className={`py-2 rounded-xl border text-xs font-bold active:scale-95 transition ${taskForm.weight === w.value ? 'bg-amber-500 border-amber-500 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>{w.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <input value={taskForm.note} onChange={(e) => setTaskForm({ ...taskForm, note: e.target.value })} placeholder="توضیح (اختیاری)" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
       <Modal open={modal.type === 'account'} onClose={() => setModal({ type: null, item: null })} title="حساب" dark={dark}>
         <form onSubmit={saveAccount} className="space-y-4">
-          <input required value={accountForm.name} onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })} placeholder="نام حساب" className={inputCls} />
+          <input required value={accountForm.name} onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })} placeholder="نام حساب (مثلاً بانک مهر)" className={inputCls} />
           <select value={accountForm.type} onChange={(e) => setAccountForm({ ...accountForm, type: e.target.value })} className={inputCls}><option value="بانکی">بانکی</option><option value="نقدی">نقدی</option><option value="سرمایه‌گذاری">سرمایه‌گذاری</option></select>
           <input type="number" value={accountForm.balance} onChange={(e) => setAccountForm({ ...accountForm, balance: e.target.value })} placeholder="موجودی (تومان)" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
-      {/* مودال تراکنش با دسته‌بندی‌های ماندگار و رنگی */}
+      {/* مودال تراکنش با انتخاب حساب بانکی و دسته‌بندی رنگی */}
       <Modal open={modal.type === 'trx'} onClose={() => setModal({ type: null, item: null })} title="تراکنش" dark={dark}>
         <form onSubmit={saveTrx} className="space-y-4">
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setTrxForm({ ...trxForm, type: 'income' })} className={`py-2.5 rounded-xl border text-xs font-bold ${trxForm.type === 'income' ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>درآمد</button>
-            <button type="button" onClick={() => setTrxForm({ ...trxForm, type: 'expense' })} className={`py-2.5 rounded-xl border text-xs font-bold ${trxForm.type === 'expense' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>هزینه</button>
+            <button type="button" onClick={() => setTrxForm({ ...trxForm, type: 'income' })} className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${trxForm.type === 'income' ? 'bg-emerald-600 border-emerald-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>درآمد</button>
+            <button type="button" onClick={() => setTrxForm({ ...trxForm, type: 'expense' })} className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${trxForm.type === 'expense' ? 'bg-rose-600 border-rose-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>هزینه</button>
           </div>
           <input type="number" required min="1" value={trxForm.amount} onChange={(e) => setTrxForm({ ...trxForm, amount: e.target.value })} placeholder="مبلغ (تومان)" className={inputCls} />
+          <div>
+            <label className="block text-xs font-bold mb-1.5">حساب بانکی (کسر/افزایش موجودی)</label>
+            <select value={trxForm.accountId} onChange={(e) => setTrxForm({ ...trxForm, accountId: e.target.value })} className={inputCls}>
+              <option value="">بدون اتصال به حساب</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>{a.name} (موجودی: {formatCurrency(a.balance)} ت)</option>
+              ))}
+            </select>
+          </div>
           <div className="space-y-2">
             <label className="block text-xs font-bold">دسته‌بندی مالی</label>
             <div className="flex flex-wrap gap-1.5">
               {financeCategories.map((cat) => {
                 const selected = trxForm.category === cat.name;
                 return (
-                  <button type="button" key={cat.name} onClick={() => setTrxForm({ ...trxForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border transition">
+                  <button type="button" key={cat.name} onClick={() => setTrxForm({ ...trxForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition">
                     {cat.name}
                   </button>
                 );
@@ -1993,20 +2688,48 @@ export default function App() {
             <div className="flex items-center gap-1.5 pt-1">
               <input value={newFinanceCatName} onChange={(e) => setNewFinanceCatName(e.target.value)} placeholder="دسته مالی جدید..." className="flex-1 px-2.5 py-1.5 rounded-xl border text-xs bg-transparent border-slate-300 dark:border-slate-700" />
               <input type="color" value={newFinanceCatColor} onChange={(e) => setNewFinanceCatColor(e.target.value)} className="w-8 h-8 rounded-lg border-0 cursor-pointer" />
-              <button type="button" onClick={addFinanceCategory} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ افزودن</button>
+              <button type="button" onClick={() => addFinanceCategory('trx')} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition">+ افزودن</button>
             </div>
           </div>
           <input value={trxForm.note} onChange={(e) => setTrxForm({ ...trxForm, note: e.target.value })} placeholder="توضیح" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
+      {/* مودال هزینه ثابت با دسته‌بندی مالی و انتخاب حساب بانکی */}
       <Modal open={modal.type === 'bill'} onClose={() => setModal({ type: null, item: null })} title="هزینه ثابت" dark={dark}>
         <form onSubmit={saveBill} className="space-y-4">
-          <input required value={billForm.title} onChange={(e) => setBillForm({ ...billForm, title: e.target.value })} placeholder="عنوان" className={inputCls} />
+          <input required value={billForm.title} onChange={(e) => setBillForm({ ...billForm, title: e.target.value })} placeholder="عنوان (مثلاً شهریه کلاس)" className={inputCls} />
           <input type="number" required min="1" value={billForm.amount} onChange={(e) => setBillForm({ ...billForm, amount: e.target.value })} placeholder="مبلغ (تومان)" className={inputCls} />
+          <div>
+            <label className="block text-xs font-bold mb-1.5">پرداخت از حساب</label>
+            <select value={billForm.accountId} onChange={(e) => setBillForm({ ...billForm, accountId: e.target.value })} className={inputCls}>
+              <option value="">بدون اتصال به حساب</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>{a.name} (موجودی: {formatCurrency(a.balance)} ت)</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <label className="block text-xs font-bold">دسته‌بندی مالی</label>
+            <div className="flex flex-wrap gap-1.5">
+              {financeCategories.map((cat) => {
+                const selected = billForm.category === cat.name;
+                return (
+                  <button type="button" key={cat.name} onClick={() => setBillForm({ ...billForm, category: cat.name })} style={selected ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition">
+                    {cat.name}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-1.5 pt-1">
+              <input value={newFinanceCatName} onChange={(e) => setNewFinanceCatName(e.target.value)} placeholder="دسته مالی جدید..." className="flex-1 px-2.5 py-1.5 rounded-xl border text-xs bg-transparent border-slate-300 dark:border-slate-700" />
+              <input type="color" value={newFinanceCatColor} onChange={(e) => setNewFinanceCatColor(e.target.value)} className="w-8 h-8 rounded-lg border-0 cursor-pointer" />
+              <button type="button" onClick={() => addFinanceCategory('bill')} className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold active:scale-95 transition">+ افزودن</button>
+            </div>
+          </div>
           <PersianDatePicker value={billForm.dueDate} onChange={(v) => setBillForm({ ...billForm, dueDate: v })} dark={dark} allowClear />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
@@ -2014,20 +2737,20 @@ export default function App() {
         <form onSubmit={saveBudget} className="space-y-4">
           <div className="flex flex-wrap gap-1.5">
             {financeCategories.map((cat) => (
-              <button type="button" key={cat.name} onClick={() => setBudgetForm({ ...budgetForm, category: cat.name })} style={budgetForm.category === cat.name ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border">
+              <button type="button" key={cat.name} onClick={() => setBudgetForm({ ...budgetForm, category: cat.name })} style={budgetForm.category === cat.name ? { backgroundColor: cat.color, borderColor: cat.color, color: '#fff' } : { borderColor: cat.color }} className="px-3 py-1.5 rounded-xl text-xs font-bold border active:scale-95 transition">
                 {cat.name}
               </button>
             ))}
           </div>
           <input type="number" required min="1" value={budgetForm.limit} onChange={(e) => setBudgetForm({ ...budgetForm, limit: e.target.value })} placeholder="سقف ماهانه (تومان)" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
       <Modal open={modal.type === 'shop'} onClose={() => setModal({ type: null, item: null })} title="مورد خرید" dark={dark}>
         <form onSubmit={saveShop} className="space-y-4">
           <input required value={shopForm.title} onChange={(e) => setShopForm({ ...shopForm, title: e.target.value })} placeholder="نام کالا" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
@@ -2036,7 +2759,7 @@ export default function App() {
           <input required value={goalForm.title} onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })} placeholder="عنوان هدف" className={inputCls} />
           <input value={goalForm.reward} onChange={(e) => setGoalForm({ ...goalForm, reward: e.target.value })} placeholder="جایزه پس از تکمیل" className={inputCls} />
           <input value={goalForm.category} onChange={(e) => setGoalForm({ ...goalForm, category: e.target.value })} placeholder="دسته‌بندی" className={inputCls} />
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
 
@@ -2044,14 +2767,14 @@ export default function App() {
         <form onSubmit={saveChallenge} className="space-y-4">
           <input required value={challengeForm.title} onChange={(e) => setChallengeForm({ ...challengeForm, title: e.target.value })} placeholder="عنوان چالش" className={inputCls} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setChallengeForm({ ...challengeForm, mode: 'avoid' })} className={`py-2.5 rounded-xl border text-xs font-bold ${challengeForm.mode === 'avoid' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>دوری کامل</button>
-            <button type="button" onClick={() => setChallengeForm({ ...challengeForm, mode: 'limit' })} className={`py-2.5 rounded-xl border text-xs font-bold ${challengeForm.mode === 'limit' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>سقف مصرف</button>
+            <button type="button" onClick={() => setChallengeForm({ ...challengeForm, mode: 'avoid' })} className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${challengeForm.mode === 'avoid' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>دوری کامل</button>
+            <button type="button" onClick={() => setChallengeForm({ ...challengeForm, mode: 'limit' })} className={`py-2.5 rounded-xl border text-xs font-bold active:scale-95 transition ${challengeForm.mode === 'limit' ? 'bg-indigo-600 border-indigo-600 text-white' : dark ? 'border-slate-700 bg-slate-800' : 'border-slate-200 bg-slate-50'}`}>سقف مصرف</button>
           </div>
           <input type="number" min="1" value={challengeForm.targetDays} onChange={(e) => setChallengeForm({ ...challengeForm, targetDays: e.target.value })} placeholder="تعداد روز" className={inputCls} />
           {challengeForm.mode === 'limit' && (
             <input type="number" min="1" value={challengeForm.dailyLimitMin} onChange={(e) => setChallengeForm({ ...challengeForm, dailyLimitMin: e.target.value })} placeholder="سقف مجاز روزانه (دقیقه)" className={inputCls} />
           )}
-          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold">ذخیره</button>
+          <button type="submit" className="w-full py-3 rounded-xl bg-indigo-600 text-white text-sm font-bold active:scale-95 transition">ذخیره</button>
         </form>
       </Modal>
     </div>
