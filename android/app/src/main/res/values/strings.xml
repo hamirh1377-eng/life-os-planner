@@ -1,2 +1,7 @@
-<string name="app_name">زُروان</string>
-<string name="title_activity_main">زُروان</string>
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">زروان</string>
+    <string name="title_activity_main">زروان</string>
+    <string name="package_name">com.zurvan.app</string>
+    <string name="custom_url_scheme">com.zurvan.app</string>
+</resources>
